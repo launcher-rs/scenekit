@@ -25,7 +25,7 @@ cargo check --manifest-path examples/wasm_viewer/Cargo.toml --target wasm32-unkn
 
 ## 验证
 
-对于没有 WebGPU 或 WebGL 的浏览器，使用网站回退路径。在没有 WebGPU 的普通浏览器中，`scenekit-wasm` 应仍通过 WebGL2 渲染；WebGL1 保留用于具有精简对等性的旧浏览器。
+对于没有 WebGPU 或 WebGL 的浏览器，回退到应用自己的 Canvas2D 预览——`scenekit-wasm` 只负责到此为止的 GPU 路径。在没有 WebGPU 的普通浏览器中，`scenekit-wasm` 应仍通过 WebGL2 渲染；WebGL1 保留用于具有精简对等性的旧浏览器。
 
 ## 相关文档
 

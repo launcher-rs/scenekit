@@ -325,17 +325,13 @@ rustup target add wasm32-unknown-unknown
 cargo check --manifest-path examples/wasm_viewer/Cargo.toml --target wasm32-unknown-unknown
 ```
 
-## 网站
+## 浏览器回退链
 
-静态网站是 `website/` 下的独立 Leptos CSR 应用。它被有意放在主工作空间之外，以便网站依赖不会影响普通库用户。
+仓库不附带站点，也没有 Pages 工作流——`website/` 与 `.github/workflows/pages.yml` 已移除，页面由调用方自备。浏览器路径的实现都在 `scenekit-wasm` 里，`examples/wasm_viewer` 是它最小的可运行起点。
 
-```sh
-cd website
-trunk serve
-trunk build --release --public-url /scenekit/
-```
+`BrowserRenderer` 在安全情况下尝试 WebGPU，当 WebGPU 不可用时回退到具有相同生成场景/材质/灯光控件的 WebGL2 渲染器，仅在 GPU 路径均不可用时使用精简的 WebGL1，Canvas2D 预览由应用自己提供。
 
-GitHub Pages 部署由 `.github/workflows/pages.yml` 处理，该工作流使用 Trunk 构建 `website/dist` 并将其部署到 `/scenekit/`。演示使用 `scenekit-wasm`：在安全情况下尝试 WebGPU，当 WebGPU 不可用时回退到具有相同生成场景/材质/灯光控件的 WebGL2 渲染器，仅在 GPU 路径均不可用时使用精简的 WebGL1，Canvas2D 预览仅在两条 GPU 路径均不可用时才使用。
+发布到静态主机（含 GitHub Pages）的步骤见 [docs/deployment/github-pages.md](docs/deployment/github-pages.md)。
 
 ## 开发检查
 
@@ -384,7 +380,7 @@ cargo llvm-cov --workspace --all-features
 - Loader API 生成 CPU 端的 scenekit 数据；`RendererAssetExt` 仍然显式上传到渲染器拥有的 GPU 资源中，只是一个便捷桥接。
 - Draco 和 meshopt 压缩的 glTF 资产目前会产生明确的诊断信息，除非经过外部转换器预处理。
 - WebGL2 是当 WebGPU 不可用时生成渲染器场景的完整浏览器回退。WebGL1 仍然是针对旧浏览器的精简最后手段回退。
-- 网站演示不包含大型模型资产。
+- 浏览器示例不包含大型模型资产。
 - GPU 测试需要支持 Vulkan 的设备或 Mesa lavapipe。
 
 ## 许可证

@@ -16,6 +16,6 @@
 
 不。当你需要桥接或剪辑运行时时启用 `animato`。scenekit v0.1.0 目标为 Animato 1.7.3。
 
-## 网站可以部署到静态托管吗？
+## 浏览器示例可以部署到静态托管吗？
 
-可以。它是 Leptos CSR，使用 Trunk 为 GitHub Pages 在 `/scenekit/` 构建。
+可以。仓库不附带站点，但 `examples/wasm_viewer` 会为 `wasm32-unknown-unknown` 编出 cdylib；配上你自己的 `index.html` 就能托管到 GitHub Pages 或其他静态主机。参见 [GitHub Pages 部署](../deployment/github-pages.md)。

@@ -11,8 +11,11 @@
 ## 命令或模式
 
 ```sh
-trunk build --release --public-url /scenekit/
+rustup target add wasm32-unknown-unknown
+cargo build --manifest-path examples/wasm_viewer/Cargo.toml --target wasm32-unknown-unknown --release
 ```
+
+产物是 `examples/wasm_viewer/target/wasm32-unknown-unknown/release/scenekit_wasm_viewer.wasm`；比较改动前后它的大小。该示例只启用 `["std", "wasm"]`，这就是包体下限——每多开一个门面功能都会体现在这个 `.wasm` 上。
 
 ## 实际检查
 

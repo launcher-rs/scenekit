@@ -6,13 +6,13 @@
 
 ## 方法
 
-使用 WASM 包装器或网站模式创建具有干净回退 UI 的生成浏览器场景。
+使用 `scenekit-wasm` 的浏览器包装器创建具有干净回退 UI 的生成浏览器场景；`examples/wasm_viewer` 是最小的可运行起点。
 
 ## 示例
 
 ```sh
-cd website
-trunk build --release --public-url /scenekit/
+rustup target add wasm32-unknown-unknown
+cargo build --manifest-path examples/wasm_viewer/Cargo.toml --target wasm32-unknown-unknown --release
 ```
 
 ## 验证

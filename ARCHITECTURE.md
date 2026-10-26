@@ -106,7 +106,6 @@ scenekit/
 ├── .github/
 │   ├── workflows/
 │   │   ├── ci.yml                      ← 代码检查、测试、no_std、WASM、文档、覆盖率、包、基准测试
-│   │   ├── pages.yml                   ← Leptos/Trunk GitHub Pages 部署
 │   │   └── publish.yml                 ← 标签驱动的 cargo publish 和 GitHub Release
 │   └── ISSUE_TEMPLATE/
 │       ├── bug_report.md
@@ -347,15 +346,8 @@ scenekit/
 │   ├── sprite_particles.rs             ← 使用 Sprites 的广告牌粒子系统
 │   ├── environment_map.rs              ← CubeCamera IBL 捕获 + 反射
 │   └── wasm_viewer/                    ← 生成的场景浏览器查看器
-│       ├── src/lib.rs
-│       └── www/index.html
-│
-├── website/                            ← 部署在 /scenekit/ 的 Leptos CSR 站点
-│   ├── Cargo.toml                      ← 独立工作区以隔离网站依赖
-│   ├── Trunk.toml
-│   ├── index.html
-│   ├── public/
-│   └── src/
+│       ├── Cargo.toml                  ← 独立工作区以隔离站点依赖
+│       └── src/lib.rs                  ← 导出 wasm_bindgen 入口 start(canvas)
 │
 ├── docs/                               ← 稳定的 v1 用户文档
 │
@@ -412,7 +404,7 @@ crates/
 - 场景数据保持渲染器无关，GPU 资源保持渲染器拥有；
 - 公共 API 变更应该是累加的，在移除之前有弃用；
 - 桌面和移动应用程序是一流的运行时目标，通过 `wgpu` surface；
-- 网站是由 Trunk 构建并部署到 GitHub Pages `/scenekit/` 的静态 Leptos CSR 应用，但它只是一个部署目标。
+- 浏览器是一等运行时目标，通过 `scenekit-wasm`；仓库不带站点，页面由调用方自备（`examples/wasm_viewer` 是独立工作区的最小起点）。
 
 ### 根 `Cargo.toml`
 

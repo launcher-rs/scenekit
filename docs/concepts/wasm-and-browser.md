@@ -19,7 +19,7 @@
 - `WebGlRenderer` 是直接的 WebGL 回退路径；它首先请求 WebGL2，仅在需要时请求 WebGL1。
 - `BrowserRenderer` 在安全浏览器上首先选择 WebGPU，否则在可用时选择 WebGL2。
 - v1.3 资产包保留在 CPU 端。浏览器应用应通过其 Web 框架获取字节，然后将字节传递给 `AssetManager` 或 `GltfLoader::load_package_bytes`。
-- 网站是 Leptos CSR，使用 Trunk 构建。
+- 浏览器示例位于 `examples/wasm_viewer`，它只导出一个 `start(canvas)` 入口；站点框架（纯 HTML、Leptos、Dioxus 等）由调用方自选，仓库不附带站点。
 - 回退 UI 应干净地处理不可用的 WebGPU 和 WebGL。
 
 ## 最小浏览器渲染器
