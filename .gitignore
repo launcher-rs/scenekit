@@ -39,3 +39,6 @@ assets/*.fbx
 assets/*.hdr
 assets/*.exr
 assets/*.ktx2
+
+# 上游 scenix 参考检出（仅本地移植用，不入库）
+temp/

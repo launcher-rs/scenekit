@@ -41,11 +41,9 @@ fn main() {
     let (scene, meshes) = scene(1_024);
     bench("bvh_build_1k", 100, || {
         let mut raycaster = Raycaster::new();
-        black_box(
-            raycaster
-                .build_bvh(black_box(&scene), black_box(&meshes))
-                .unwrap(),
-        );
+        raycaster
+            .build_bvh(black_box(&scene), black_box(&meshes))
+            .unwrap();
     });
 
     let mut raycaster = Raycaster::new();

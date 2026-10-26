@@ -11,7 +11,7 @@ use std::time::Instant;
 
 use scenekit_animato::{
     AnimationClip, AnimationMixer, CameraStores, ClipChannel, ClipTrack, KeyframeInterpolation,
-    KeyframeVec3, LightStores, LoopMode, NodeProperty, PropertyBinding, Vec3Track,
+    KeyframeVec3, LightStores, LoopMode, NodeProperty, PropertyBinding,
 };
 use scenekit_camera::{OrthographicCamera, PerspectiveCamera};
 use scenekit_core::{CameraId, LightId, MaterialId, MeshId};
