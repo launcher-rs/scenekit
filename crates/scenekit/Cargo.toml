@@ -11,16 +11,26 @@ readme.workspace = true
 
 [features]
 default = ["std", "scene", "camera", "mesh", "material", "light", "texture", "raycaster", "helpers"]
-std = ["scenekit-math/std", "scenekit-core/std", "scenekit-input/std", "scenekit-scene?/std", "scenekit-camera?/std", "scenekit-mesh?/std", "scenekit-material?/std", "scenekit-light?/std", "scenekit-texture?/std", "scenekit-loader?/std", "scenekit-post?/std", "scenekit-renderer?/std", "scenekit-raycaster?/std", "scenekit-helpers?/std", "scenekit-animato?/std", "scenekit-wasm?/std"]
+std = ["scenekit-math/std", "scenekit-core/std", "scenekit-input/std", "scenekit-scene?/std", "scenekit-camera?/std", "scenekit-mesh?/std", "scenekit-nodes?/std", "scenekit-material?/std", "scenekit-light?/std", "scenekit-texture?/std", "scenekit-loader?/std", "scenekit-post?/std", "scenekit-renderer?/std", "scenekit-raycaster?/std", "scenekit-helpers?/std", "scenekit-animato?/std", "scenekit-wasm?/std", "scenekit-particles?/std", "scenekit-terrain?/std", "scenekit-sky?/std", "scenekit-water?/std", "scenekit-xr?/std", "scenekit-audio?/std", "scenekit-physics?/std", "scenekit-ui?/std", "scenekit-editor?/std"]
 scene = ["dep:scenekit-scene"]
 camera = ["dep:scenekit-camera"]
 mesh = ["dep:scenekit-mesh"]
 material = ["dep:scenekit-material"]
+particles = ["dep:scenekit-particles", "material", "std", "dep:scenekit-texture", "scenekit-renderer?/particles"]
+nodes = ["dep:scenekit-nodes", "scenekit-renderer?/nodes", "scenekit-post?/nodes", "scenekit-wasm?/nodes"]
 light = ["dep:scenekit-light"]
 texture = ["dep:scenekit-texture"]
-loader = ["dep:scenekit-loader"]
+loader = ["dep:scenekit-loader", "scenekit-editor?/assets"]
 post = ["dep:scenekit-post", "scenekit-renderer?/post"]
 renderer = ["dep:scenekit-renderer"]
+terrain = ["dep:scenekit-terrain"]
+sky = ["dep:scenekit-sky"]
+water = ["dep:scenekit-water"]
+environment = ["terrain", "sky", "water", "scenekit-renderer?/environment"]
+xr = ["dep:scenekit-xr"]
+audio = ["dep:scenekit-audio"]
+physics = ["dep:scenekit-physics", "scenekit-helpers?/physics"]
+bridges = ["xr", "audio", "physics"]
 raycaster = ["dep:scenekit-raycaster"]
 helpers = ["dep:scenekit-helpers"]
 interaction = ["scene", "camera", "raycaster", "helpers"]
@@ -30,6 +40,7 @@ editor = [
     "material",
     "light",
     "texture",
+    "ui",
     "scenekit-core/inspector",
     "scenekit-scene/inspector",
     "scenekit-camera/inspector",
@@ -38,12 +49,16 @@ editor = [
     "scenekit-texture/inspector",
     "scenekit-animato?/inspector",
     "scenekit-renderer?/inspector",
+    "dep:scenekit-editor",
+    "scenekit-editor/inspector",
+    "scenekit-editor/material",
 ]
 egui = ["editor", "scenekit-helpers/egui"]
-animato = ["dep:scenekit-animato"]
+ui = ["dep:scenekit-ui"]
+animato = ["dep:scenekit-animato", "scenekit-editor?/timeline"]
 wasm = ["dep:scenekit-wasm"]
 libm = ["scenekit-math/libm"]
-serde = ["scenekit-math/serde", "scenekit-core/serde", "scenekit-input/serde", "scenekit-scene?/serde", "scenekit-camera?/serde", "scenekit-mesh?/serde", "scenekit-material?/serde", "scenekit-light?/serde", "scenekit-texture?/serde", "scenekit-loader?/serde", "scenekit-post?/serde", "scenekit-renderer?/serde", "scenekit-raycaster?/serde", "scenekit-helpers?/serde", "scenekit-animato?/serde", "scenekit-wasm?/serde"]
+serde = ["scenekit-math/serde", "scenekit-core/serde", "scenekit-input/serde", "scenekit-scene?/serde", "scenekit-camera?/serde", "scenekit-mesh?/serde", "scenekit-material?/serde", "scenekit-particles?/serde", "scenekit-light?/serde", "scenekit-texture?/serde", "scenekit-loader?/serde", "scenekit-post?/serde", "scenekit-renderer?/serde", "scenekit-raycaster?/serde", "scenekit-helpers?/serde", "scenekit-animato?/serde", "scenekit-wasm?/serde", "scenekit-terrain?/serde", "scenekit-sky?/serde", "scenekit-water?/serde", "scenekit-xr?/serde", "scenekit-audio?/serde", "scenekit-physics?/serde", "scenekit-ui?/serde", "scenekit-editor?/serde"]
 approx = ["scenekit-math/approx"]
 gpu = ["scenekit-core/gpu"]
 
@@ -56,14 +71,24 @@ scenekit-light = { workspace = true, optional = true }
 scenekit-loader = { workspace = true, optional = true }
 scenekit-material = { workspace = true, optional = true }
 scenekit-mesh = { workspace = true, optional = true }
+scenekit-nodes = { workspace = true, optional = true }
+scenekit-particles = { workspace = true, optional = true }
 scenekit-post = { workspace = true, optional = true }
 scenekit-raycaster = { workspace = true, optional = true }
 scenekit-renderer = { workspace = true, optional = true }
 scenekit-scene = { workspace = true, optional = true }
+scenekit-sky = { workspace = true, optional = true }
+scenekit-terrain = { workspace = true, optional = true }
 scenekit-texture = { workspace = true, optional = true }
+scenekit-water = { workspace = true, optional = true }
 scenekit-helpers = { workspace = true, optional = true }
 scenekit-animato = { workspace = true, optional = true }
 scenekit-wasm = { workspace = true, optional = true }
+scenekit-xr = { workspace = true, optional = true }
+scenekit-audio = { workspace = true, optional = true }
+scenekit-physics = { workspace = true, optional = true }
+scenekit-ui = { workspace = true, optional = true }
+scenekit-editor = { workspace = true, optional = true }
 
 [dev-dependencies]
 egui = { workspace = true }
@@ -274,3 +299,108 @@ required-features = ["editor", "egui"]
 name = "renderer_picking"
 path = "../../examples/renderer_picking.rs"
 required-features = ["renderer", "scene", "camera", "mesh", "material"]
+
+[[example]]
+name = "nodes_material"
+path = "../../examples/nodes_material.rs"
+required-features = ["nodes", "material"]
+
+[[example]]
+name = "nodes_wgsl"
+path = "../../examples/nodes_wgsl.rs"
+required-features = ["nodes", "material"]
+
+[[example]]
+name = "node_post_effect"
+path = "../../examples/node_post_effect.rs"
+required-features = ["nodes"]
+
+[[example]]
+name = "particles_basic"
+path = "../../examples/particles_basic.rs"
+required-features = ["particles"]
+
+[[example]]
+name = "terrain_lod"
+path = "../../examples/terrain_lod.rs"
+required-features = ["terrain"]
+
+[[example]]
+name = "sky_sun"
+path = "../../examples/sky_sun.rs"
+required-features = ["sky"]
+
+[[example]]
+name = "water_fresnel"
+path = "../../examples/water_fresnel.rs"
+required-features = ["water", "camera"]
+
+[[example]]
+name = "environment_demo"
+path = "../../examples/environment_demo.rs"
+required-features = ["environment", "renderer", "scene", "camera", "material"]
+
+[[test]]
+name = "scenekit_v16"
+path = "../../tests/scenekit_v16.rs"
+required-features = ["nodes", "material"]
+
+[[test]]
+name = "nodes_gpu"
+path = "../../tests/nodes_gpu.rs"
+required-features = ["nodes", "material", "renderer", "scene", "camera", "mesh"]
+
+[[test]]
+name = "scenekit_v17"
+path = "../../tests/scenekit_v17.rs"
+required-features = ["particles", "scene", "material", "texture", "mesh", "wasm"]
+
+[[test]]
+name = "scenekit_v18"
+path = "../../tests/scenekit_v18.rs"
+required-features = ["environment", "material", "camera"]
+
+[[test]]
+name = "scenekit_v19"
+path = "../../tests/scenekit_v19.rs"
+required-features = ["bridges", "scene", "camera", "helpers"]
+
+[[test]]
+name = "scenekit_v110"
+path = "../../tests/scenekit_v110.rs"
+required-features = ["editor", "ui"]
+
+[[example]]
+name = "editor_shell"
+path = "../../examples/editor_shell.rs"
+required-features = ["editor"]
+
+[[example]]
+name = "ui_overlay"
+path = "../../examples/ui_overlay.rs"
+required-features = ["ui"]
+
+[[example]]
+name = "xr_viewer"
+path = "../../examples/xr_viewer.rs"
+required-features = ["xr", "camera"]
+
+[[example]]
+name = "xr_controllers"
+path = "../../examples/xr_controllers.rs"
+required-features = ["xr"]
+
+[[example]]
+name = "audio_positions"
+path = "../../examples/audio_positions.rs"
+required-features = ["audio"]
+
+[[example]]
+name = "physics_sync"
+path = "../../examples/physics_sync.rs"
+required-features = ["physics", "scene", "helpers"]
+
+[[example]]
+name = "character_controller"
+path = "../../examples/character_controller.rs"
+required-features = ["physics", "scene"]

@@ -25,6 +25,149 @@ pub use scenekit_mesh::*;
 #[cfg(feature = "material")]
 pub use scenekit_material::*;
 
+// v1.8.0 environment crates: GPU-free terrain/sky/water math. The scene
+// schema (TerrainId/SkyId/WaterId) and material descriptors arrive via the
+// core and material globs above. Terrain/sky lists are curated because the
+// `lod`/`sky`/`sun` module names collide with the scene, material, and
+// light crate module globs.
+#[cfg(feature = "terrain")]
+pub use scenekit_terrain::{
+    ChunkCoord, ChunkStreamer, Heightmap, LodBand, LodPolicy, NoiseConfig, SPLAT_LAYER_COUNT,
+    SplatLayer, SplatMap, StreamDiff, TerrainChunk, TerrainCollider, TerrainConfig, TerrainGrid,
+    noise_heights,
+};
+
+#[cfg(feature = "sky")]
+pub use scenekit_sky::{
+    GroundedSkybox, SkyAmbient, SkyModel, SunPosition, bake_ambient, bake_equirectangular,
+    bake_light_probe,
+};
+
+#[cfg(feature = "water")]
+pub use scenekit_water::*;
+
+// v1.9.0 CPU bridges: XR session planning, spatial audio systems, and the
+// deterministic physics penalty solver. All three are GPU-free CPU
+// source-of-truth crates with no engine or SDK dependency. Curated lists
+// beyond v1.8-style globs: the crates' module namespaces (`xr`, `audio`,
+// `physics`, `world`, `sync`, ...) and constants would shadow the
+// scene/input glob re-exports above, and the camera stereo surface
+// (`XrCameraRig`, `XrEyeProjection`, `XrFov`) already arrives via the
+// `camera` glob.
+#[cfg(feature = "xr")]
+pub use scenekit_xr::{
+    FEATURE_NAMES, JOINT_INDEX_TIP, JOINT_THUMB_TIP, JOINT_WRIST, XR_ANCHOR_MAX_AGE,
+    XR_FEATURE_COUNT, XR_HAND_JOINT_COUNT, XR_HIT_MAX_RESULTS, XR_MAX_VIEWPORT_SCALE, XR_VERSION,
+    XrAmbientEstimate, XrAnchor, XrAnchorStore, XrController, XrControllerBay,
+    XrControllerSnapshot, XrFeatureIter, XrFeatures, XrFoveation, XrFramePlan, XrFrameStats,
+    XrHandFrame, XrHit, XrHitSurface, XrHitTestProbe, XrJointPose, XrLightEstimate,
+    XrLightEstimationMode, XrPlane, XrPlaneKind, XrPlaneStore, XrPose, XrReferenceSpace,
+    XrSessionMode, XrSessionPlan, XrSessionPlanError, XrSessionState, XrSpace, XrViewport,
+};
+
+#[cfg(feature = "audio")]
+pub use scenekit_audio::{
+    AUDIO_LISTENER_MAX_SOURCES, AUDIO_VERSION, AnalyserBand, AnalyserFrame, AttenuationModel,
+    AudioAnalyser, AudioChannel, AudioListener, AudioLoop, AudioSource, AudioStreamPlan,
+    DistanceGain, DopplerModel, DopplerShift, PlaybackState, SPEED_OF_SOUND, STREAM_MAX_CHUNKS,
+    STREAM_UNDERRUN_CAPACITY, SpatialDecision, SpatialMix, SpeakerLayout, StreamFormat,
+    StreamState, blend_pan, compute_spatial_decision, compute_spatial_gain,
+};
+
+#[cfg(feature = "physics")]
+pub use scenekit_physics::{
+    CharacterInput, CharacterState, CharacterStepResult, Collider, ColliderGroup, ColliderShape,
+    Contact, ContactEvent, GRAVITY_DEFAULT, GroundContact, MAX_LINEAR_VELOCITY, MAX_SUBSTEP_DT,
+    MAX_SUBSTEPS, MIN_BODY_MASS, MIN_FRICTION, PHYSICS_DEFAULT_STEP_OFFSET,
+    PHYSICS_GROUND_REATTACH_SPEED, PHYSICS_MAX_CLIMBABLE_SLOPE, PHYSICS_VERSION, PhysicsBody,
+    PhysicsTransformSync, PhysicsWorld, REST_CONTACT_VELOCITY, RigidBodyKind,
+    SLEEP_FRAME_THRESHOLD, SLEEP_MOTION_THRESHOLD, SpatialQueryHit, SyncEntry, SyncQueue,
+    WIREFRAME_SEGMENTS, WORLD_MAX_BODIES, WireframeSeg, WorldEvent, debug_wireframe,
+    debug_wireframe_world, wireframe_box, wireframe_capsule, wireframe_sphere,
+};
+
+#[cfg(all(feature = "physics", feature = "helpers"))]
+pub use scenekit_helpers::ColliderDebugHelper;
+
+// v1.10.0 UI tooling: the renderer-agnostic model layer behind editor and
+// debug overlays — anchor/edge layout, docked panel stacks with the space
+// solver, rolling renderer stats with budget policies, tool widgets, and the
+// bounded per-frame overlay composition. Curated rather than a glob:
+// `scenekit-ui`'s names (`FrameSample`, `OverlayFrame`, free functions)
+// otherwise invite future collisions with runtime crates, and tooling
+// benefits from one explicit list here.
+#[cfg(feature = "ui")]
+pub use scenekit_ui::{
+    Anchor, BudgetPolicy, BudgetWarning, Button, ColorSwatch, DOCK_MAX_FRACTION, DockKind,
+    DockedLayout, Edges, FOCUS_CHAIN_MAX, FocusChain, FrameSample, MAX_OVERLAY_RECTS,
+    MAX_OVERLAY_TEXTS, OverlayFrame, PANEL_BACKDROP_ALPHA, PANEL_MAX_THICKNESS,
+    PANEL_MIN_THICKNESS, PanelEvent, PanelId, PanelSpec, PanelStack, Rect, RendererStats,
+    SLIDER_DEFAULT_STEP, STATS_BACKDROP_ALPHA, STATS_HISTORY_FRAMES, Slider, SmallTextBuffer,
+    TEXT_BUFFER_CAP, Toggle, UI_VERSION, UiRect, UiScale, UiText, WidgetEvent, WidgetId,
+    compose_panel_overlay, panel_placement, safe_rect, widget_hit,
+};
+
+// v1.10.0 editor tooling: owning sessions over a scene graph with exact
+// inverse-command undo/redo, gizmo drag math, scene-tree row models, the
+// selected-node inspector surface, material field editing, and project
+// metadata. The facade `editor` feature forward-enables the editor crate's
+// own `inspector` and `material` features, so those surfaces re-export
+// unconditionally here; asset-browser rows arrive with `loader` and timeline
+// previews with `animato`.
+#[cfg(feature = "editor")]
+pub use scenekit_editor::{
+    ActiveGizmo, COALESCE_WINDOW_TICKS, EDITOR_VERSION, EditCommand, EditHistory, EditorSession,
+    GIZMO_COALESCE_KEY, GIZMO_HALF_LENGTH, GIZMO_PICK_THRESHOLD, GizmoAxis, GizmoMode,
+    GizmoSettings, HISTORY_DEFAULT_CAP, HistoryEntry, INSPECTOR_ROW_LIMIT, InspectorEdit,
+    MATERIAL_IOR_MAX, MATERIAL_IOR_MIN, MATERIAL_LOG_DEFAULT_CAP, MATERIAL_UNIT_MAX,
+    MaterialChange, MaterialEditorLog, PANEL_ASSETS, PANEL_INSPECTOR, PANEL_MATERIAL,
+    PANEL_SCENE_TREE, PANEL_TIMELINE, PROJECT_SCHEMA_VERSION, PbrField, PhysicalField,
+    ROTATE_SNAP_RADIANS, SCALE_SNAP_STEP, SCENE_PANEL_ROW_LIMIT, TRANSLATE_SNAP_STEP, TextureSlot,
+    TransformDelta, apply_axis_delta, apply_pbr_field, apply_physical_field, assign_texture,
+    axis_pick, kind_short_name, scene_rows, snap_translation, standard_panels,
+};
+
+#[cfg(all(feature = "editor", feature = "loader"))]
+pub use scenekit_editor::{
+    AssetBrowserModel, AssetBrowserRow, AssetStatusClass, BROWSER_LABEL_CAP, BROWSER_ROW_LIMIT,
+};
+
+#[cfg(all(feature = "editor", feature = "animato"))]
+pub use scenekit_editor::{
+    TIMELINE_RATE_MAX, TIMELINE_RATE_MIN, TIMELINE_SNAP_FPS, TimelineFrame, TimelinePreview,
+};
+
+#[cfg(all(feature = "editor", feature = "serde"))]
+pub use scenekit_editor::{ProjectError, ProjectMetadata, SceneRoute};
+
+// v1.7.0 particle surface: CPU systems + the material/texture types the
+// GPU draw path consumes. The dot-names collide with `scenekit_material`'s
+// `particle` module and `scenekit_texture`'s `flipbook` module, so this is a
+// curated list rather than a glob. Renderer particle APIs land through the
+// `renderer` glob when both features are on.
+#[cfg(feature = "particles")]
+pub use scenekit_particles::{
+    ColorCurve, ColorKey, ColorOverLifetime, ConfineBox, DeterministicRng, Drag, EmissionShape,
+    FlipbookConfig, Gravity, PARTICLE_POOL_LIMIT, Particle, ParticleEmitter, ParticleModifier,
+    ParticleRenderBatch, ParticleRenderItem, ParticleSystem, ScalarCurve, ScalarKey,
+    SizeOverLifetime, SpinOverLife,
+};
+
+// Node-surface re-exports are curated: scenekit-nodes declares `graph`,
+// `node`, and `value` modules plus its own `VertexAttribute` enum, all of
+// which collide with the scene/mesh glob re-exports above.
+#[cfg(feature = "nodes")]
+pub use scenekit_nodes::{
+    ComponentIndex, FogStyle, GlslOptions, LightingStyle, NODE_GRAPH_LIMIT, NodeDiagnostic,
+    NodeDiagnosticKind, NodeGlslProgram, NodeInput, NodeMaterial, NodeValue, NodeValueKind,
+    NodeWgslProgram, PostNodeEffect, ShaderGraph, ShaderNodeData, ShaderNodeId, ShaderNodeKind,
+    Stage, StageKind, ToneMapKind, UniformInput, WgslOptions, generate_material_glsl,
+    generate_material_wgsl, generate_post_glsl, generate_post_wgsl,
+};
+
+#[cfg(feature = "nodes")]
+pub use scenekit_nodes::slots;
+
 #[cfg(feature = "light")]
 pub use scenekit_light::*;
 
