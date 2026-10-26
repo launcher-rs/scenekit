@@ -8,7 +8,7 @@ use scenekit_terrain::{Heightmap, LodPolicy, TerrainConfig, TerrainGrid};
 use scenekit_water::WaveField;
 
 fn run_gpu_tests() -> bool {
-    std::env::var("SCENIX_RUN_GPU_TESTS").as_deref() == Ok("1")
+    std::env::var("SCENEKIT_RUN_GPU_TESTS").as_deref() == Ok("1")
 }
 
 fn terrain_material() -> TerrainMaterial {

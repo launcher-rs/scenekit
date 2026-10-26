@@ -23,8 +23,8 @@ fn main() {
         .with_taa(TaaConfig::default());
     black_box(stack.len());
 
-    if std::env::var("SCENIX_RUN_GPU_BENCHES").as_deref() != Ok("1") {
-        println!("set SCENIX_RUN_GPU_BENCHES=1 to run post GPU benches");
+    if std::env::var("SCENEKIT_RUN_GPU_BENCHES").as_deref() != Ok("1") {
+        println!("set SCENEKIT_RUN_GPU_BENCHES=1 to run post GPU benches");
         return;
     }
 

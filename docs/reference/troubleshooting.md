@@ -2,14 +2,14 @@
 
 ## 浏览器演示无法启动
 
-检查浏览器 WebGPU 和 WebGL 支持。网站首先尝试 WebGPU，其次 WebGL2，第三精简 WebGL1，当两个 GPU 路径都不可用时使用 Canvas2D 预览。
+检查浏览器 WebGPU 和 WebGL 支持。`BrowserRenderer` 首先尝试 WebGPU，其次 WebGL2，第三精简 WebGL1，当两个 GPU 路径都不可用时由应用回退到 Canvas2D 预览。
 
 ## 渲染器测试在 CI 中失败
 
 仅在配置的后端上运行 GPU 测试：
 
 ```sh
-scenekit_RUN_GPU_TESTS=1 WGPU_BACKEND=vulkan cargo test -p scenekit-renderer -p scenekit-post --all-features
+SCENEKIT_RUN_GPU_TESTS=1 WGPU_BACKEND=vulkan cargo test -p scenekit-renderer -p scenekit-post --all-features
 ```
 
 ## 加载器无法解码资产

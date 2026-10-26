@@ -18,7 +18,7 @@
 - SceneGraph 存储 ID；渲染器资源注册将 ID 映射到 GPU 资源。
 - 显式注册、更新、注销或清除 GPU 资源；加载器仍然产生 CPU 资产。
 - 使用 `TextureId` 作为渲染器拥有的渲染目标。
-- GPU 测试通过 `scenekit_RUN_GPU_TESTS=1` 门控。
+- GPU 测试通过 `SCENEKIT_RUN_GPU_TESTS=1` 门控。
 
 
 ## 示例

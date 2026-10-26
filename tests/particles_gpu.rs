@@ -1,6 +1,6 @@
 //! Particle GPU tests (scenekit v1.7.0).
 //!
-//! Everything is gated behind `SCENIX_RUN_GPU_TESTS=1` so CI lap-shared
+//! Everything is gated behind `SCENEKIT_RUN_GPU_TESTS=1` so CI lap-shared
 //! machines and developer laptops skip wgpu work unless it is explicitly
 //! requested (lavapipe and SwiftShader both provide compute support).
 
@@ -13,7 +13,7 @@ use scenekit_renderer::{ParticleComputeParams, Renderer, RendererConfig};
 use scenekit_scene::SceneGraph;
 
 fn run_gpu_tests() -> bool {
-    std::env::var("SCENIX_RUN_GPU_TESTS").as_deref() == Ok("1")
+    std::env::var("SCENEKIT_RUN_GPU_TESTS").as_deref() == Ok("1")
 }
 
 fn marker_material() -> ParticleMaterial {

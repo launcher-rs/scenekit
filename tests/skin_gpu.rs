@@ -1,6 +1,6 @@
 //! 阶段 9 的二级验证：蒙皮与 morph 的 GPU 端位移断言。
 //!
-//! 需要真实 GPU 设备，因此默认跳过；用 `SCENIX_RUN_GPU_TESTS=1` 打开。CI 里
+//! 需要真实 GPU 设备，因此默认跳过；用 `SCENEKIT_RUN_GPU_TESTS=1` 打开。CI 里
 //! 由 lavapipe 提供 Vulkan 软件后端。
 //!
 //! 断言不读具体通道值：无头回读的字节顺序随纹理格式而变，所以这里只比较
@@ -17,7 +17,7 @@ use scenekit_renderer::{Renderer, RendererConfig};
 use scenekit_scene::{SceneGraph, SceneNode};
 
 fn run_gpu_tests() -> bool {
-    std::env::var("SCENIX_RUN_GPU_TESTS").as_deref() == Ok("1")
+    std::env::var("SCENEKIT_RUN_GPU_TESTS").as_deref() == Ok("1")
 }
 
 /// 沿水平方向采样中线一排像素，作为整帧的轻量指纹。

@@ -11,7 +11,7 @@
 ## 示例
 
 ```sh
-scenekit_RUN_GPU_TESTS=1 WGPU_BACKEND=vulkan cargo test -p scenekit-renderer --all-features
+SCENEKIT_RUN_GPU_TESTS=1 WGPU_BACKEND=vulkan cargo test -p scenekit-renderer --all-features
 ```
 
 ## 验证

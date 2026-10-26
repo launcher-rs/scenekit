@@ -1,7 +1,7 @@
 //! 阶段 9 的一级验证：不依赖 GPU 的着色器编译断言与皮肤存储对拍。
 //!
 //! 这些测试在常开门禁里跑：wgpu 30 没有 software/null 后端，所以 GPU 端到端
-//! 断言留在 `tests/skin_gpu.rs`（`SCENIX_RUN_GPU_TESTS=1`），而这里用 naga 前端
+//! 断言留在 `tests/skin_gpu.rs`（`SCENEKIT_RUN_GPU_TESTS=1`），而这里用 naga 前端
 //! 直接编译 WGSL、用 `apply_morph`/`cpu_skin` 当索引公式的参考实现。
 
 use naga::valid::{Capabilities, ValidationFlags, Validator};

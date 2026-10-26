@@ -57,7 +57,7 @@ v1.9.0 对 GPU 路径不作任何改动：WGSL 管线保持不变，剔除遍历
 - 每顶点关节/权重占用第二个顶点缓冲槽（`SkinVertex`，属性槽 5 与 6），因为 `PackedVertex` 的字节布局是拾取路径依赖的契约且已用到 @location(4)。
 - 蒙皮变体是 `mesh_color.wgsl` 里的第二个入口点 `vs_main_skinned`，由 `VertexState::entry_point` 选择并按 `SkinMode` 缓存管线——naga 没有预处理器，`SKINNING` 这类 define 无法展开。
 - morph-only 网格（VRM 表情）会拿到一份全零第二顶点缓冲并关闭 `SKIN_FLAG_JOINTS`：全零权重若参与混合会把几何压到原点。
-- 验证：`tests/skinning.rs` 用 naga 前端编译 WGSL 并断言绑定组/入口点/只读访问，再以 `apply_morph` 与 `cpu_skin` 为 oracle 对拍索引公式；`tests/skin_gpu.rs` 在 `SCENIX_RUN_GPU_TESTS=1` 下读回像素，断言几何随骨骼平移与权重位移。
+- 验证：`tests/skinning.rs` 用 naga 前端编译 WGSL 并断言绑定组/入口点/只读访问，再以 `apply_morph` 与 `cpu_skin` 为 oracle 对拍索引公式；`tests/skin_gpu.rs` 在 `SCENEKIT_RUN_GPU_TESTS=1` 下读回像素，断言几何随骨骼平移与权重位移。
 
 ## 相关文档
 

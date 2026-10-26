@@ -1,6 +1,6 @@
 //! GPU-gated node-material render tests (scenekit v1.6.0).
 //!
-//! Run with `SCENIX_RUN_GPU_TESTS=1`; uses lavapipe/headless Vulkan in CI.
+//! Run with `SCENEKIT_RUN_GPU_TESTS=1`; uses lavapipe/headless Vulkan in CI.
 
 use scenekit_camera::PerspectiveCamera;
 use scenekit_core::{Color, LightId, MaterialId, MeshId, ScenixError};
@@ -15,7 +15,7 @@ use scenekit_renderer::{Renderer, RendererConfig};
 use scenekit_scene::{SceneGraph, SceneNode};
 
 fn run_gpu_tests() -> bool {
-    std::env::var("SCENIX_RUN_GPU_TESTS").as_deref() == Ok("1")
+    std::env::var("SCENEKIT_RUN_GPU_TESTS").as_deref() == Ok("1")
 }
 
 /// A node material colored by the base-color uniform (red) through a

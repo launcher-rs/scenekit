@@ -12,7 +12,7 @@
 
 ```sh
 cargo bench --workspace --no-run
-scenekit_RUN_GPU_BENCHES=1 cargo bench -p scenekit-post
+SCENEKIT_RUN_GPU_BENCHES=1 cargo bench -p scenekit-post
 ```
 
 ## 实际检查

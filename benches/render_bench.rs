@@ -39,8 +39,8 @@ fn scene_with_triangle_budget(triangles: usize) -> SceneGraph {
 }
 
 fn main() {
-    if std::env::var("SCENIX_RUN_GPU_BENCHES").as_deref() != Ok("1") {
-        println!("set SCENIX_RUN_GPU_BENCHES=1 to run renderer GPU benches");
+    if std::env::var("SCENEKIT_RUN_GPU_BENCHES").as_deref() != Ok("1") {
+        println!("set SCENEKIT_RUN_GPU_BENCHES=1 to run renderer GPU benches");
         return;
     }
 
