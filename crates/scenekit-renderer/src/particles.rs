@@ -859,7 +859,7 @@ impl ParticleResources {
         Ok(())
     }
 
-    /// Reads the respawn ring cursor (`u32`) of a compute-owned slot.
+    /// 读取某个计算所属槽位的环形重生游标（`u32`）。
     ///
     /// 只为校验而存在（测试、编辑器）——模拟本身从不需要
     /// 游标的 CPU 副本。
