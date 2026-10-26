@@ -35,7 +35,7 @@ serde = [
 ]
 
 [dependencies]
-gltf = { workspace = true, features = ["import", "names", "utils", "base64", "image", "urlencoding", "extensions", "KHR_lights_punctual", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_pbrSpecularGlossiness", "KHR_materials_specular", "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_variants", "KHR_materials_volume", "KHR_texture_transform"] }
+gltf = { workspace = true, features = ["import", "names", "extras", "utils", "base64", "image", "urlencoding", "extensions", "KHR_lights_punctual", "KHR_materials_emissive_strength", "KHR_materials_ior", "KHR_materials_pbrSpecularGlossiness", "KHR_materials_specular", "KHR_materials_transmission", "KHR_materials_unlit", "KHR_materials_variants", "KHR_materials_volume", "KHR_texture_transform"] }
 image = { workspace = true, features = ["png", "jpeg", "webp", "tga", "tiff", "hdr", "exr"] }
 ktx2 = { workspace = true }
 reqwest = { workspace = true, optional = true }
@@ -48,11 +48,9 @@ scenekit-mesh = { workspace = true }
 scenekit-scene = { workspace = true }
 scenekit-texture = { workspace = true }
 serde = { workspace = true, optional = true }
+serde_json = { workspace = true }
 stl_io = { workspace = true }
 tobj = { workspace = true }
-
-[dev-dependencies]
-serde_json = { workspace = true }
 
 [[bench]]
 name = "loader_bench"

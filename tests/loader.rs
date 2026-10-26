@@ -76,8 +76,19 @@ fn gltf_package_imports_morph_targets_and_skin_attributes() {
         .morph_targets
         .get(&scenekit_core::MeshId::new(1))
         .unwrap();
-    assert_eq!(morphs.len(), 1);
+    assert_eq!(morphs.len(), 2);
     assert_eq!(morphs[0].positions_delta.len(), 3);
+    assert_eq!(morphs[0].name, "eyeBlinkLeft");
+    assert_eq!(morphs[1].name, "morph-1");
+    assert_eq!(morphs[1].positions_delta[0].z, 0.2);
+    assert_eq!(
+        morphs[0].normals_delta[0],
+        scenekit_math::Vec3::new(1.0, 0.0, -1.0)
+    );
+    assert_eq!(
+        morphs[1].normals_delta[0],
+        scenekit_math::Vec3::new(0.0, 1.0, -1.0)
+    );
     let skin = package
         .mesh_skin_attributes
         .get(&scenekit_core::MeshId::new(1))
@@ -337,28 +348,37 @@ fn write_morphed_triangle_gltf(dir: &Path) {
   "skins": [{"name": "skin", "joints": [0]}],
   "meshes": [{
     "weights": [0.5],
+    "extras": {"targetNames": ["eyeBlinkLeft"]},
     "primitives": [{
-      "attributes": {"POSITION": 0, "JOINTS_0": 3, "WEIGHTS_0": 4},
+      "attributes": {"POSITION": 0, "NORMAL": 6, "JOINTS_0": 3, "WEIGHTS_0": 4},
       "indices": 1,
-      "targets": [{"POSITION": 2}],
+      "targets": [{"POSITION": 2, "NORMAL": 7}, {"POSITION": 5, "NORMAL": 8}],
       "material": 0
     }]
   }],
   "materials": [{"name": "mat", "pbrMetallicRoughness": {"baseColorFactor": [1.0, 1.0, 1.0, 1.0]}}],
-  "buffers": [{"uri": "morph.bin", "byteLength": 156}],
+  "buffers": [{"uri": "morph.bin", "byteLength": 300}],
   "bufferViews": [
     {"buffer": 0, "byteOffset": 0, "byteLength": 36, "target": 34962},
     {"buffer": 0, "byteOffset": 36, "byteLength": 12, "target": 34963},
     {"buffer": 0, "byteOffset": 48, "byteLength": 36, "target": 34962},
     {"buffer": 0, "byteOffset": 84, "byteLength": 24, "target": 34962},
-    {"buffer": 0, "byteOffset": 108, "byteLength": 48, "target": 34962}
+    {"buffer": 0, "byteOffset": 108, "byteLength": 48, "target": 34962},
+    {"buffer": 0, "byteOffset": 156, "byteLength": 36, "target": 34962},
+    {"buffer": 0, "byteOffset": 192, "byteLength": 36, "target": 34962},
+    {"buffer": 0, "byteOffset": 228, "byteLength": 36, "target": 34962},
+    {"buffer": 0, "byteOffset": 264, "byteLength": 36, "target": 34962}
   ],
   "accessors": [
     {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3", "min": [0.0, 0.0, 0.0], "max": [1.0, 1.0, 0.0]},
     {"bufferView": 1, "componentType": 5125, "count": 3, "type": "SCALAR"},
     {"bufferView": 2, "componentType": 5126, "count": 3, "type": "VEC3"},
     {"bufferView": 3, "componentType": 5123, "count": 3, "type": "VEC4"},
-    {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC4"}
+    {"bufferView": 4, "componentType": 5126, "count": 3, "type": "VEC4"},
+    {"bufferView": 5, "componentType": 5126, "count": 3, "type": "VEC3"},
+    {"bufferView": 6, "componentType": 5126, "count": 3, "type": "VEC3"},
+    {"bufferView": 7, "componentType": 5126, "count": 3, "type": "VEC3"},
+    {"bufferView": 8, "componentType": 5126, "count": 3, "type": "VEC3"}
   ]
 }"#,
     )
@@ -439,6 +459,21 @@ fn morphed_triangle_bin() -> Vec<u8> {
     ] {
         for value in weight {
             bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    for value in [0.0_f32, 0.0, 0.2, 0.0, 0.0, 0.2, 0.0, 0.0, 0.2] {
+        bytes.extend_from_slice(&value.to_le_bytes());
+    }
+    // 基法线 + 两个目标的绝对法线（glTF 形变目标的 NORMAL 是绝对值而非增量）。
+    for normal in [
+        [[0.0_f32, 0.0, 1.0], [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]],
+        [[1.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+        [[0.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 0.0]],
+    ] {
+        for value in normal {
+            for component in value {
+                bytes.extend_from_slice(&component.to_le_bytes());
+            }
         }
     }
     bytes

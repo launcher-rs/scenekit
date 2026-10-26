@@ -565,12 +565,13 @@ fn collect_mesh_metadata(
     let mut next_mesh_id = 1_u64;
     for mesh in document.meshes() {
         let mut primitive_ids = Vec::new();
+        let morph_names = morph_target_names(&mesh);
         for primitive in mesh.primitives() {
             let mesh_id = MeshId::new(next_mesh_id);
             next_mesh_id += 1;
             primitive_ids.push(mesh_id);
             let reader = primitive.reader(|buffer| buffers.get(buffer.index()).map(|data| &**data));
-            let morphs = morph_targets_from_reader(&reader);
+            let morphs = morph_targets_from_reader(&reader, &morph_names);
             if !morphs.is_empty() {
                 metadata.morph_targets.insert(mesh_id, morphs);
             }
@@ -681,28 +682,88 @@ fn collect_animation_metadata(
     }
 }
 
-fn morph_targets_from_reader<'a, 's, F>(reader: &gltf::mesh::Reader<'a, 's, F>) -> Vec<MorphTarget>
+/// 读取 mesh 级别的 morph 目标名。
+///
+/// glTF 规范把目标名写在 `mesh.extras.targetNames` 数组里（Blender、ARKit-52
+/// 等导出器均如此），而不是逐个目标字段；同一个数组按顺序适用于该 mesh 的
+/// 每个 primitive。缺失时返回空表，由调用方回退到合成名。
+fn morph_target_names(mesh: &gltf::Mesh<'_>) -> Vec<String> {
+    let Some(extras) = mesh.extras().as_ref() else {
+        return Vec::new();
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(extras.get()) else {
+        return Vec::new();
+    };
+    value
+        .get("targetNames")
+        .and_then(|names| names.as_array())
+        .map(|names| {
+            names
+                .iter()
+                .filter_map(|name| name.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn morph_targets_from_reader<'a, 's, F>(
+    reader: &gltf::mesh::Reader<'a, 's, F>,
+    names: &[String],
+) -> Vec<MorphTarget>
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
 {
+    // 基法线只在确有法线形变目标时才读取一次，惰性缓存避免为无 morph 的
+    // primitive 复制整份法线数组。
+    let mut base_normals: Option<Vec<Vec3>> = None;
     reader
         .read_morph_targets()
         .enumerate()
         .map(|(index, (positions, normals, _tangents))| {
-            let mut target = MorphTarget::new(format!("morph-{index}"));
+            let name = names
+                .get(index)
+                .filter(|name| !name.is_empty())
+                .cloned()
+                .unwrap_or_else(|| format!("morph-{index}"));
+            let mut target = MorphTarget::new(name);
             if let Some(positions) = positions {
                 target.positions_delta = positions
                     .map(|position| Vec3::new(position[0], position[1], position[2]))
                     .collect();
             }
             if let Some(normals) = normals {
-                target.normals_delta = normals
-                    .map(|normal| Vec3::new(normal[0], normal[1], normal[2]).normalize())
-                    .collect();
+                // glTF 的形变目标里 POSITION 存增量，NORMAL/TANGENT 存目标的绝对
+                // 法线；引擎的 `normals_delta` 约定为增量，故逐顶点减去基法线。
+                // primitive 本身没有 NORMAL 属性时无法换算，丢弃该目标法线。
+                let base = base_normals.get_or_insert_with(|| base_normals_from_reader(reader));
+                if !base.is_empty() {
+                    target.normals_delta = normals
+                        .enumerate()
+                        .map(|(i, normal)| {
+                            let absolute = Vec3::new(normal[0], normal[1], normal[2]).normalize();
+                            absolute - base.get(i).copied().unwrap_or(Vec3::ZERO)
+                        })
+                        .collect();
+                }
             }
             target
         })
         .collect()
+}
+
+/// 读取 primitive 的基法线，供形变目标的绝对法线换算成增量。
+fn base_normals_from_reader<'a, 's, F>(reader: &gltf::mesh::Reader<'a, 's, F>) -> Vec<Vec3>
+where
+    F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
+{
+    reader
+        .read_normals()
+        .map(|normals| {
+            normals
+                .map(|n| Vec3::new(n[0], n[1], n[2]).normalize())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn has_physical_extensions(material: &gltf::Material<'_>) -> bool {
