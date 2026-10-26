@@ -3,7 +3,7 @@ use core::fmt;
 
 use crate::value::{NodeValue, NodeValueKind};
 
-/// Graph-local handle to one node's output.
+/// 单个节点输出的图内局部句柄。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ShaderNodeId(pub u32);
@@ -14,13 +14,13 @@ impl fmt::Display for ShaderNodeId {
     }
 }
 
-/// One input port of a node: either inline data or another node's output.
+/// 节点的一个输入端口：内联数据，或另一个节点的输出。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum NodeInput {
-    /// Reads the output of another node.
+    /// 读取另一个节点的输出。
     Node(ShaderNodeId),
-    /// Inline constant (participates in common-subexpression elimination).
+    /// 内联常量（参与公共子表达式消除）。
     Value(NodeValue),
 }
 
@@ -45,29 +45,28 @@ impl From<f32> for NodeInput {
     }
 }
 
-/// Renderable attribute exposed to the fragment stage through fixed varyings.
+/// 通过固定 varying 暴露给片元阶段的可渲染属性。
 ///
-/// Attributes live in the vertex stage but are interpolated for every graph
-/// that reads them, matching the scenekit renderer's mesh layout (`position`,
-/// `normal`, `uv`, vertex `color`, and `tangent`).
+/// 属性位于顶点阶段，但每个读取它们的图都会对其插值，与 scenekit 渲染器的网格
+/// 布局一致（`position`、`normal`、`uv`、顶点 `color` 和 `tangent`）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum VertexAttribute {
-    /// Local-space vertex position.
+    /// 局部空间的顶点位置。
     #[default]
     Position,
-    /// Local-space vertex normal.
+    /// 局部空间的顶点法线。
     Normal,
-    /// Primary texture coordinate.
+    /// 主纹理坐标。
     Uv,
-    /// Tangent vector with handedness in `w`.
+    /// 切线向量，手性存放在 `w`。
     Tangent,
-    /// Per-vertex color.
+    /// 逐顶点颜色。
     Color,
 }
 
 impl VertexAttribute {
-    /// Returns the value type interpolated to the fragment stage.
+    /// 返回插值到片元阶段的值类型。
     #[inline]
     pub const fn value_kind(self) -> NodeValueKind {
         match self {
@@ -77,7 +76,7 @@ impl VertexAttribute {
         }
     }
 
-    /// Returns the fixed varying identifier used by both backends.
+    /// 返回两个后端共用的固定 varying 名称。
     #[inline]
     pub const fn varying_name(self) -> &'static str {
         match self {
@@ -90,31 +89,31 @@ impl VertexAttribute {
     }
 }
 
-/// Read-only live CPU state exposed to node graphs as uniforms.
+/// 以 uniform 形式暴露给节点图的只读实时 CPU 状态。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum UniformInput {
-    /// Elapsed seconds since the program start.
+    /// 自程序启动以来经过的秒数。
     #[default]
     Time,
-    /// Render resolution in pixels (`x`, `y`).
+    /// 渲染分辨率，单位为像素（`x`、`y`）。
     Resolution,
-    /// World-space camera position.
+    /// 世界空间的相机位置。
     CameraPosition,
-    /// Live material base color (linear RGBA).
+    /// 实时材质基础色（线性 RGBA）。
     BaseColor,
-    /// Live material emissive color (linear RGB).
+    /// 实时材质自发光颜色（线性 RGB）。
     Emissive,
-    /// Live material metallic factor.
+    /// 实时材质金属度。
     Metallic,
-    /// Live material roughness factor.
+    /// 实时材质粗糙度。
     Roughness,
-    /// Alpha-test cutoff; negative when alpha testing is disabled.
+    /// alpha 测试阈值；未启用 alpha 测试时为负值。
     AlphaCutoff,
 }
 
 impl UniformInput {
-    /// Returns the uniform value type.
+    /// 返回 uniform 的值类型。
     #[inline]
     pub const fn value_kind(self) -> NodeValueKind {
         match self {
@@ -127,7 +126,7 @@ impl UniformInput {
         }
     }
 
-    /// Returns the canonical activation name used by both backends.
+    /// 返回两个后端共用的标准启用名称。
     #[inline]
     pub const fn identifier(self) -> &'static str {
         match self {
@@ -142,32 +141,31 @@ impl UniformInput {
         }
     }
 
-    /// Returns whether this uniform is available in post-processing graphs.
+    /// 返回该 uniform 在后处理图中是否可用。
     #[inline]
     pub const fn available_in_post(self) -> bool {
         matches!(self, Self::Time | Self::Resolution)
     }
 }
 
-/// Surface shading evaluation used by the `Lighting` node.
+/// `Lighting` 节点使用的表面着色求值方式。
 ///
-/// Lighting is evaluated with the scene lights uploaded by the renderer
-/// (ambient + directional + point contribution, matching the built-in v1
-/// preview shading) and is only available in the fragment stage.
+/// 光照按渲染器上传的场景灯光求值（环境光 + 平行光 + 点光源贡献，与内置 v1
+/// 预览着色一致），且仅在片元阶段可用。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum LightingStyle {
-    /// Wrapped diffuse shading with ambient and point contribution.
+    /// 包裹式漫反射，含环境光与点光源贡献。
     #[default]
     Lambert,
-    /// Diffuse shading plus Blinn-Phong specular driven by material roughness.
+    /// 漫反射之上由材质粗糙度驱动的 Blinn-Phong 高光。
     Phong,
-    /// Discrete cel bands; the parameter is the band count (`>= 2`).
+    /// 离散卡通分档；参数为分档数量（`>= 2`）。
     Toon(u32),
 }
 
 impl LightingStyle {
-    /// Validates the band parameter at construction time.
+    /// 在构造时校验分档参数。
     #[inline]
     pub const fn is_valid(self) -> bool {
         match self {
@@ -176,7 +174,7 @@ impl LightingStyle {
         }
     }
 
-    /// Returns the canonical activation name used by both backends.
+    /// 返回两个后端共用的标准启用名称。
     #[inline]
     pub const fn identifier(self) -> &'static str {
         match self {
@@ -187,23 +185,23 @@ impl LightingStyle {
     }
 }
 
-/// Tone map operator available in both material and post graphs.
+/// 材质图与后处理图都可用的色调映射算子。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ToneMapKind {
-    /// Leaves color unchanged.
+    /// 保持颜色不变。
     #[default]
     None,
-    /// Reinhard operator `c / (1 + c)`.
+    /// Reinhard 算子 `c / (1 + c)`。
     Reinhard,
-    /// ACES-inspired filmic curve.
+    /// 受 ACES 启发的胶片曲线。
     Aces,
-    /// Exponential exposure curve with the stored exposure.
+    /// 使用所存曝光值的指数曝光曲线。
     Exposure(f32),
 }
 
 impl ToneMapKind {
-    /// Returns the activation name used by both backends.
+    /// 返回两个后端共用的启用名称。
     #[inline]
     pub const fn identifier(self) -> &'static str {
         match self {
@@ -215,45 +213,45 @@ impl ToneMapKind {
     }
 }
 
-/// Fog evaluation used by the `Fog` node (fragment stage only).
+/// `Fog` 节点使用的雾求值方式（仅片元阶段）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FogStyle {
-    /// Exponential density fog toward `color`.
+    /// 朝 `color` 混合的指数密度雾。
     Exponential {
-        /// Fog density factor.
+        /// 雾密度系数。
         density: f32,
-        /// Fog color in linear RGB.
+        /// 线性 RGB 空间的雾颜色。
         color: NodeValue,
     },
-    /// Linear distance-range fog toward `color`.
+    /// 朝 `color` 混合的线性距离范围雾。
     Linear {
-        /// Near distance.
+        /// 近端距离。
         near: f32,
-        /// Far distance.
+        /// 远端距离。
         far: f32,
-        /// Fog color in linear RGB.
+        /// 线性 RGB 空间的雾颜色。
         color: NodeValue,
     },
 }
 
-/// Signed channel selector for the `Component` node.
+/// `Component` 节点的通道选择器。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ComponentIndex {
-    /// `.x` channel.
+    /// `.x` 通道。
     #[default]
     X,
-    /// `.y` channel.
+    /// `.y` 通道。
     Y,
-    /// `.z` channel.
+    /// `.z` 通道。
     Z,
-    /// `.w` channel.
+    /// `.w` 通道。
     W,
 }
 
 impl ComponentIndex {
-    /// Returns the zero-based channel index.
+    /// 返回零基的通道索引。
     #[inline]
     pub const fn index(self) -> u8 {
         match self {
@@ -264,7 +262,7 @@ impl ComponentIndex {
         }
     }
 
-    /// Returns the swizzle letter used by both backends.
+    /// 返回两个后端共用的 swizzle 字母。
     #[inline]
     pub const fn letter(self) -> char {
         match self {
@@ -276,23 +274,23 @@ impl ComponentIndex {
     }
 }
 
-/// Per-stage availability of a node kind.
+/// 节点类别在各阶段的可用性。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum StageKind {
-    /// Usable in the material fragment stage only.
+    /// 仅可用于材质片元阶段。
     FragmentOnly,
-    /// Usable in both material vertex and fragment stages.
+    /// 可用于材质的顶点与片元阶段。
     VertexFragment,
-    /// Usable in the material fragment stage and the post stage.
+    /// 可用于材质片元阶段与后处理阶段。
     FragmentAndPost,
-    /// Usable in the post-processing stage only.
+    /// 仅可用于后处理阶段。
     PostOnly,
-    /// Usable everywhere, including post graphs.
+    /// 处处可用，后处理图也不例外。
     Any,
 }
 
 impl StageKind {
-    /// Returns whether the kind is usable while lowering `stage`.
+    /// 返回在生成 `stage` 代码时该类别是否可用。
     #[inline]
     pub const fn allows(self, stage: Stage) -> bool {
         match stage {
@@ -306,123 +304,123 @@ impl StageKind {
     }
 }
 
-/// Compilation stage a graph is validated and lowered for.
+/// 图所校验并生成代码的编译阶段。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Stage {
-    /// Material vertex stage (displacement expressions).
+    /// 材质顶点阶段（位移表达式）。
     Vertex,
-    /// Material fragment stage.
+    /// 材质片元阶段。
     #[default]
     Fragment,
-    /// Full-screen post-processing stage.
+    /// 全屏后处理阶段。
     Post,
 }
 
-/// One node kind: the operation plus any inline parameters.
+/// 一种节点类别：操作本身加上内联参数。
 ///
-/// Kinds with float payloads compare through bit-exact patterns so code
-/// generators can merge nodes deterministically.
+/// 带 float 载荷的类别按逐位精确的模式比较，使代码生成器能够确定性地
+/// 合并节点。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ShaderNodeKind {
-    // -- data -----------------------------------------------------------------
-    /// Inline constant.
+    // -- 数据 -----------------------------------------------------------------
+    /// 内联常量。
     Constant(NodeValue),
-    /// Live CPU uniform described by [`UniformInput`].
+    /// [`UniformInput`] 描述的实时 CPU uniform。
     Uniform(UniformInput),
-    /// Interpolated mesh attribute ([`VertexAttribute`]).
+    /// 插值后的网格属性（[`VertexAttribute`]）。
     Attribute(VertexAttribute),
-    /// Interpolated world-space position.
+    /// 插值后的世界空间位置。
     WorldPosition,
-    /// Interpolated world-space unit normal.
+    /// 插值后的世界空间单位法线。
     WorldNormal,
-    /// Unit direction from the surface to the camera.
+    /// 由表面指向相机的单位方向。
     ViewDirection,
-    /// Screen UV in `0..=1` derived from fragment coordinates.
+    /// 由片元坐标导出的屏幕 UV，范围 `0..=1`。
     ScreenUv,
-    /// Reads entry `index` (`0..=7`) of the post parameter block.
+    /// 读取后处理参数块的第 `index` 项（`0..=7`）。
     PostParam(u8),
 
-    /// Samples material texture slot 0 with the `uv` input.
+    /// 使用 `uv` 输入采样材质纹理槽位 0。
     TextureSample,
-    /// Broadcasts a float input into `kind`.
+    /// 把 float 输入广播为 `kind`。
     Splat(NodeValueKind),
-    /// Extracts channel `index` from a vec2/3/4 input.
+    /// 从 vec2/3/4 输入中取出第 `index` 个分量。
     Component(ComponentIndex),
 
-    // -- math -----------------------------------------------------------------
-    /// `a + b` (scalar broadcast allowed).
+    // -- 数学 -----------------------------------------------------------------
+    /// `a + b`（允许标量广播）。
     Add,
-    /// `a - b` (scalar broadcast allowed).
+    /// `a - b`（允许标量广播）。
     Subtract,
-    /// `a * b` (scalar broadcast allowed).
+    /// `a * b`（允许标量广播）。
     Multiply,
-    /// `a / b` (scalar broadcast allowed).
+    /// `a / b`（允许标量广播）。
     Divide,
-    /// `min(a, b)` (scalar broadcast allowed).
+    /// `min(a, b)`（允许标量广播）。
     Min,
-    /// `max(a, b)` (scalar broadcast allowed).
+    /// `max(a, b)`（允许标量广播）。
     Max,
-    /// `dot(a, b)`; both inputs must match in `Vec2`..=`Vec4`.
+    /// `dot(a, b)`；两个输入必须在 `Vec2`..=`Vec4` 中一致。
     Dot,
-    /// `cross(a, b)`; both inputs are `Vec3`.
+    /// `cross(a, b)`；两个输入均为 `Vec3`。
     Cross,
-    /// `length(v)`; the input is `Vec2`..=`Vec4`.
+    /// `length(v)`；输入为 `Vec2`..=`Vec4`。
     Length,
-    /// `normalize(v)`.
+    /// `normalize(v)`。
     Normalize,
-    /// `mix(a, b, t)` where `t` is a float in `0..=1`.
+    /// `mix(a, b, t)`，其中 `t` 是 `0..=1` 内的 float。
     Mix,
-    /// `clamp(x, lo, hi)`; all inputs share one type.
+    /// `clamp(x, lo, hi)`；所有输入共用同一类型。
     Clamp,
-    /// `clamp(x, 0, 1)`.
+    /// `clamp(x, 0, 1)`。
     Saturate,
-    /// `abs(x)`.
+    /// `abs(x)`。
     Abs,
-    /// `pow(x, exponent)`; both inputs are floats.
+    /// `pow(x, exponent)`；两个输入均为 float。
     Power,
-    /// `sin(x)`.
+    /// `sin(x)`。
     Sin,
-    /// `cos(x)`.
+    /// `cos(x)`。
     Cos,
-    /// `1 - x` (scalar broadcast allowed).
+    /// `1 - x`（允许标量广播）。
     OneMinus,
-    /// `fract(x)`.
+    /// `fract(x)`。
     Fract,
-    /// `floor(x)`.
+    /// `floor(x)`。
     Floor,
-    /// `step(edge, x)`; both inputs are floats.
+    /// `step(edge, x)`；两个输入均为 float。
     Step,
-    /// `smoothstep(edge0, edge1, x)`; all inputs are floats.
+    /// `smoothstep(edge0, edge1, x)`；所有输入均为 float。
     Smoothstep,
-    /// Linear remap of `x` from one range into another; all inputs are floats.
-    /// Inputs: `x`, `from_min`, `from_max`, `to_min`, `to_max`.
+    /// 把 `x` 从一个区间线性重映射到另一个区间；所有输入均为 float。
+    /// 输入依次为：`x`、`from_min`、`from_max`、`to_min`、`to_max`。
     Remap,
-    /// Fresnel rim factor `pow(1 - |dot(n, view_dir)|, power)`.
+    /// 菲涅尔边缘系数 `pow(1 - |dot(n, view_dir)|, power)`。
     Fresnel(f32),
 
-    // -- color and lighting -----------------------------------------------------
-    /// sRGB → linear conversion; input is `Vec3`.
+    // -- 颜色与光照 -----------------------------------------------------
+    /// sRGB → 线性转换；输入为 `Vec3`。
     SrgbToLinear,
-    /// Linear → sRGB conversion; input is `Vec3`.
+    /// 线性 → sRGB 转换；输入为 `Vec3`。
     LinearToSrgb,
-    /// Scene lighting evaluation ([`LightingStyle`]).
+    /// 场景光照求值（[`LightingStyle`]）。
     Lighting(LightingStyle),
-    /// Tone-mapping evaluation ([`ToneMapKind`]).
+    /// 色调映射求值（[`ToneMapKind`]）。
     ToneMap(ToneMapKind),
-    /// Fog evaluation ([`FogStyle`]).
+    /// 雾求值（[`FogStyle`]）。
     Fog(FogStyle),
 
-    // -- post-processing stage ------------------------------------------------------
-    /// Samples the post source texture at the `uv` input.
+    // -- 后处理阶段 ------------------------------------------------------
+    /// 在 `uv` 输入处采样后处理源纹理。
     PostSource,
-    /// Interpolated full-screen pass UV in `0..=1`.
+    /// 插值后的全屏通道 UV，范围 `0..=1`。
     PostUv,
 }
 
 impl ShaderNodeKind {
-    /// Number of fixed input ports for this kind.
+    /// 该类别的固定输入端口数量。
     #[inline]
     pub const fn port_count(&self) -> usize {
         match self {
@@ -469,7 +467,7 @@ impl ShaderNodeKind {
         }
     }
 
-    /// Output value type given the resolved input types.
+    /// 依据已解析的输入类型给出输出的值类型。
     pub fn output_kind(&self, inputs: &[NodeValueKind]) -> NodeValueKind {
         match self {
             Self::Constant(value) => value.kind(),
@@ -505,14 +503,13 @@ impl ShaderNodeKind {
         }
     }
 
-    /// Stage availability for this kind.
+    /// 该类别的阶段可用性。
     #[inline]
     pub const fn stage_kind(&self) -> StageKind {
         match self {
             Self::Constant(_) => StageKind::Any,
-            // Uniforms ride the material UBOs and attributes differ between
-            // vertex layout and fragment varyings — neither is bound in the
-            // post stage.
+            // uniform 走材质 UBO，而属性在顶点布局与片元 varying 之间形态不同——
+            // 两者在后处理阶段都不做绑定。
             Self::Uniform(_) | Self::Attribute(_) => StageKind::VertexFragment,
             Self::PostSource | Self::PostParam(_) | Self::PostUv => StageKind::PostOnly,
             Self::WorldPosition
@@ -530,7 +527,7 @@ impl ShaderNodeKind {
         }
     }
 
-    /// Per-port pinned input type expectation; `None` means flexibly typed.
+    /// 每个端口固定的输入类型预期；`None` 表示类型灵活。
     #[inline]
     pub const fn input_expectation(&self, slot: usize) -> Option<NodeValueKind> {
         match self {
@@ -542,7 +539,7 @@ impl ShaderNodeKind {
         }
     }
 
-    /// Returns the canonical op identifier rendered by both backends.
+    /// 返回两个后端渲染出的标准 op 标识符。
     pub const fn identifier(&self) -> &'static str {
         match self {
             Self::Constant(_) => "constant",
@@ -591,33 +588,33 @@ impl ShaderNodeKind {
     }
 }
 
-/// Broadcasting resolution used by arithmetic nodes: matching types pass
-/// through, otherwise a float operand broadcasts to the other side.
+/// 算术节点采用的广播规则：类型相同则原样通过，
+/// 否则把 float 操作数广播到另一侧。
 #[inline]
 pub(crate) fn broadcast_kind(a: NodeValueKind, b: NodeValueKind) -> NodeValueKind {
     if a == b || !a.is_float() { a } else { b }
 }
 
-/// One graph node: kind plus resolved inputs.
+/// 一个图节点：类别加上已解析的输入。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ShaderNodeData {
-    /// Destination handle.
+    /// 目标句柄。
     pub id: ShaderNodeId,
-    /// Operation and inline parameters.
+    /// 操作与内联参数。
     pub kind: ShaderNodeKind,
-    /// Inputs (one per port; shorter lists leave trailing ports unset).
+    /// 输入（每个端口一项；较短的列表表示末尾端口未设置）。
     pub inputs: Vec<NodeInput>,
 }
 
 impl ShaderNodeData {
-    /// Creates a node from a kind and input list.
+    /// 由类别和输入列表创建节点。
     #[inline]
     pub fn new(id: ShaderNodeId, kind: ShaderNodeKind, inputs: Vec<NodeInput>) -> Self {
         Self { id, kind, inputs }
     }
 
-    /// Returns the input at `slot`, if set.
+    /// 返回 `slot` 处的输入（若已设置）。
     #[inline]
     pub fn input(&self, slot: usize) -> Option<&NodeInput> {
         self.inputs.get(slot)

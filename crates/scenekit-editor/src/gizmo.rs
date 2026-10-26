@@ -2,53 +2,52 @@ use std::f32::consts::PI;
 
 use scenekit_math::{Ray3, Transform, Vec3};
 
-/// World-space length of a gizmo axis handle, from its origin outward.
+/// Gizmo 轴句柄的世界空间长度，从其原点向外延伸。
 pub const GIZMO_HALF_LENGTH: f32 = 1.0;
 
-/// Maximum world-space distance between a pointer ray and a handle axis for
-/// the axis to count as picked.
+/// 指针射线与句柄轴之间的最大世界空间距离，在此之内该轴被视为被拾取。
 pub const GIZMO_PICK_THRESHOLD: f32 = 0.08;
 
-/// Default translation snap step in world units (0 disables snapping).
+/// 默认的平移吸附步长（世界单位，0 表示禁用吸附）。
 pub const TRANSLATE_SNAP_STEP: f32 = 0.5;
 
-/// Default rotation snap step in radians (15 degrees).
+/// 默认的旋转吸附步长（弧度，15 度）。
 pub const ROTATE_SNAP_RADIANS: f32 = PI / 12.0;
 
-/// Default scale snap step as a per-touch multiplier delta.
+/// 默认的缩放吸附步长，以每次触摸的乘数增量表示。
 pub const SCALE_SNAP_STEP: f32 = 0.1;
 
-/// Which transform tool is active on a gizmo drag.
+/// Gizmo 拖拽时激活的是哪种变换工具。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GizmoMode {
-    /// Move the node.
+    /// 移动节点。
     Translate,
-    /// Rotate the node.
+    /// 旋转节点。
     Rotate,
-    /// Scale the node.
+    /// 缩放节点。
     Scale,
 }
 
-/// Which gizmo handle is being dragged.
+/// 正在拖拽的是哪个 Gizmo 句柄。
 ///
-/// `Screen` covers billboard handles (screen-space rotate/scale); translating
-/// along it is host camera math, so the solver leaves translation untouched.
+/// `Screen` 涵盖广告牌句柄（屏幕空间的旋转/缩放）；沿它的平移属于宿主的
+/// 相机运算，因此求解器不改动平移。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GizmoAxis {
-    /// World +X handle.
+    /// 世界 +X 句柄。
     X,
-    /// World +Y handle.
+    /// 世界 +Y 句柄。
     Y,
-    /// World +Z handle.
+    /// 世界 +Z 句柄。
     Z,
-    /// Billboard handle in the view plane.
+    /// 视平面内的广告牌句柄。
     Screen,
 }
 
 impl GizmoAxis {
-    /// World-space axis direction; [`GizmoAxis::Screen`] has none.
+    /// 世界空间的轴方向；[`GizmoAxis::Screen`] 没有方向。
     pub fn direction(self) -> Option<Vec3> {
         match self {
             Self::X => Some(Vec3::X),
@@ -59,34 +58,34 @@ impl GizmoAxis {
     }
 }
 
-/// Snap steps for gizmo application. Zero disables a channel.
+/// 应用于 Gizmo 的吸附步长。为零则禁用对应通道。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GizmoSettings {
-    /// Translation snap in world units.
+    /// 平移吸附（世界单位）。
     pub translate_step: f32,
-    /// Rotation snap in radians.
+    /// 旋转吸附（弧度）。
     pub rotate_step: f32,
-    /// Scale snap as a multiplier delta.
+    /// 缩放吸附，以乘数增量表示。
     pub scale_step: f32,
 }
 
 impl GizmoSettings {
-    /// No snapping — every drag resolution is freeform.
+    /// 不吸附——每次拖拽求解都是自由的。
     pub const FREE: Self = Self {
         translate_step: 0.0,
         rotate_step: 0.0,
         scale_step: 0.0,
     };
 
-    /// Default grid snapping: half-unit translates, 15° rotations, 0.1 scale.
+    /// 默认网格吸附：半单位平移、15° 旋转、0.1 缩放。
     pub const SNAPPED: Self = Self {
         translate_step: TRANSLATE_SNAP_STEP,
         rotate_step: ROTATE_SNAP_RADIANS,
         scale_step: SCALE_SNAP_STEP,
     };
 
-    /// Snap a raw amount onto `step` (`step <= 0.0` disables snapping).
+    /// 把原始量吸附到 `step` 网格上（`step <= 0.0` 禁用吸附）。
     pub fn snap(&self, value: f32, step: f32) -> f32 {
         if step > 0.0 {
             (value / step).round() * step
@@ -102,31 +101,31 @@ impl Default for GizmoSettings {
     }
 }
 
-/// A resolved gizmo delta, kept as a record so hosts can log or replay one
-/// drag step against any transform.
+/// 一个已求解的 Gizmo 增量，以记录形式保留，便于宿主针对任意变换记录或重放
+/// 一步拖拽。
 ///
-/// Each field is zero/identity on lanes the `(mode, axis)` pair does not
-/// touch; [`TransformDelta::apply_to`] composes the whole record.
+/// 对于 `(mode, axis)` 组合不触及的通道，相应字段保持零/单位；
+/// [`TransformDelta::apply_to`] 会复合整条记录。
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TransformDelta {
-    /// Snapped world-space translation (translate mode only).
+    /// 吸附后的世界空间平移（仅平移模式）。
     pub translation: Vec3,
-    /// Per-axis rotation amounts in radians, X then Y then Z lanes.
+    /// 逐轴旋转量（弧度），依次为 X、Y、Z 通道。
     pub rotation_radians: [f32; 3],
-    /// Per-axis scale multipliers.
+    /// 逐轴缩放乘数。
     pub scale_multiplier: Vec3,
 }
 
 impl TransformDelta {
-    /// No change.
+    /// 无变化。
     pub const IDENTITY: Self = Self {
         translation: Vec3::ZERO,
         rotation_radians: [0.0; 3],
         scale_multiplier: Vec3::ONE,
     };
 
-    /// Resolve a raw drag amount into a snapped delta for `mode` + `axis`.
+    /// 把原始拖拽量求解为 `mode` + `axis` 的吸附增量。
     pub fn resolve(
         mode: GizmoMode,
         axis: GizmoAxis,
@@ -151,7 +150,7 @@ impl TransformDelta {
                     GizmoAxis::X => Vec3::new(factor, 1.0, 1.0),
                     GizmoAxis::Y => Vec3::new(1.0, factor, 1.0),
                     GizmoAxis::Z => Vec3::new(1.0, 1.0, factor),
-                    // Screen scaling resizes every axis uniformly.
+                    // 屏幕缩放会等比调整所有轴。
                     GizmoAxis::Screen => Vec3::new(factor, factor, factor),
                 };
             }
@@ -159,11 +158,10 @@ impl TransformDelta {
         delta
     }
 
-    /// Compose the delta onto a current transform.
+    /// 把增量复合到当前变换上。
     ///
-    /// Rotations apply about world axes (`delta * current`), which is what a
-    /// screen-driven gizmo promises: dragging the red ring always tilts about
-    /// world X regardless of the node's existing orientation.
+    /// 旋转绕世界轴施加（`delta * current`），这正是屏幕驱动的 Gizmo 所承诺的：
+    /// 无论节点当前朝向如何，拖拽红色圆环总是绕世界 X 倾斜。
     pub fn apply_to(self, current: Transform) -> Transform {
         let [x, y, z] = self.rotation_radians;
         let mut rotation = current.rotation;
@@ -194,8 +192,7 @@ fn axis_lane(axis: GizmoAxis) -> Option<usize> {
     }
 }
 
-// Small helpers keep the apply_to arms free of repeated axis math while
-// staying allocation free.
+// 这些小辅助函数让 apply_to 的各分支免于重复的轴运算，同时保持无分配。
 #[inline]
 fn quat_about_x(radians: f32) -> scenekit_math::Quat {
     scenekit_math::Quat::from_axis_angle(Vec3::X, radians)
@@ -211,10 +208,10 @@ fn quat_about_z(radians: f32) -> scenekit_math::Quat {
     scenekit_math::Quat::from_axis_angle(Vec3::Z, radians)
 }
 
-/// Snap a translation vector componentwise.
+/// 对平移向量的每个分量分别吸附。
 ///
-/// Convenience for hosts that compute whole-plane drags themselves;
-/// [`TransformDelta::resolve`] already snaps single-axis amounts.
+/// 为自行计算整平面拖拽的宿主提供便利；[`TransformDelta::resolve`] 已经会
+/// 吸附单轴的量。
 pub fn snap_translation(delta: Vec3, settings: &GizmoSettings) -> Vec3 {
     Vec3::new(
         settings.snap(delta.x, settings.translate_step),
@@ -223,14 +220,12 @@ pub fn snap_translation(delta: Vec3, settings: &GizmoSettings) -> Vec3 {
     )
 }
 
-/// Closest-distance gizmo axis picking.
+/// 基于最近距离的 Gizmo 轴拾取。
 ///
-/// For each world axis handle (origin to `origin + dir * GIZMO_HALF_LENGTH`)
-/// the routine computes the closest approach of `ray` against the handle
-/// line; the first axis under [`GIZMO_PICK_THRESHOLD`] with the smallest
-/// distance wins. Returns the axis plus the handle parameter `t` (0 to
-/// [`GIZMO_HALF_LENGTH`]) where the closest approach happened, so hosts can
-/// scale the drag rate by handle length. Allocation free.
+/// 对每条世界轴句柄（从原点到 `origin + dir * GIZMO_HALF_LENGTH`），该函数
+/// 计算 `ray` 与句柄直线的最近接近点；先满足 [`GIZMO_PICK_THRESHOLD`] 且距离
+/// 最小的轴胜出。返回该轴以及最近接近处的句柄参数 `t`（0 到
+/// [`GIZMO_HALF_LENGTH`]），以便宿主按句柄长度调整拖拽速率。无分配。
 pub fn axis_pick(ray: Ray3, origin: Vec3) -> Option<(GizmoAxis, f32)> {
     let mut best: Option<(GizmoAxis, f32, f32)> = None;
     for (axis, direction) in [
@@ -238,19 +233,19 @@ pub fn axis_pick(ray: Ray3, origin: Vec3) -> Option<(GizmoAxis, f32)> {
         (GizmoAxis::Y, Vec3::Y),
         (GizmoAxis::Z, Vec3::Z),
     ] {
-        // Standard line-line closest approach for two unit-direction lines.
+        // 两条单位方向直线之间标准的线-线最近接近。
         let w0 = ray.origin - origin;
         let b = ray.direction.dot(direction);
         let d = ray.direction.dot(w0);
         let e = direction.dot(w0);
         let denom = 1.0 - b * b;
         if denom.abs() < 1.0e-6 {
-            continue; // Parallel: the pointer cannot be separating handles.
+            continue; // 平行：指针无法把它区分为不同的句柄。
         }
         let ray_t = (b * e - d) / denom;
         let axis_t = e - b * ray_t;
 
-        // The handle is a finite segment, not an infinite line.
+        // 句柄是一段有限线段，而非无限直线。
         if !(0.0..=GIZMO_HALF_LENGTH).contains(&axis_t) {
             continue;
         }
@@ -267,10 +262,10 @@ pub fn axis_pick(ray: Ray3, origin: Vec3) -> Option<(GizmoAxis, f32)> {
     best.map(|(axis, t, _)| (axis, t))
 }
 
-/// Apply one gizmo step to a transform for `mode` + `axis`.
+/// 针对 `mode` + `axis` 将一个 Gizmo 步长应用到变换上。
 ///
-/// The session-level convenience over [`TransformDelta::resolve`] plus
-/// [`TransformDelta::apply_to`].
+/// 是在会话层对 [`TransformDelta::resolve`] 加 [`TransformDelta::apply_to`]
+/// 的便捷封装。
 pub fn apply_axis_delta(
     current: Transform,
     mode: GizmoMode,

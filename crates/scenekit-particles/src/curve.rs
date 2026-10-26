@@ -1,23 +1,22 @@
-//! Keyframed value curves for particle properties.
+//! 粒子属性的关键帧值曲线。
 //!
-//! Two curve types cover the common particle authoring surface:
-//! [`ScalarCurve`] for sizes and spin multipliers, and [`ColorCurve`] for
-//! rgba ramps. Both evaluate `t` in `[0, 1]` with linear interpolation
-//! between keys, clamp outside the first and last key, and keep the key
-//! order strict ascending so evaluation stays branch-predictable.
+//! 两种曲线覆盖了常见的粒子编辑需求：[`ScalarCurve`] 用于尺寸和旋转速度
+//! 乘数，[`ColorCurve`] 用于 rgba 渐变。两者都在 `[0, 1]` 范围内对 `t` 求值，
+//! 关键帧之间线性插值，超出首尾关键帧时钳位，并保持关键帧严格升序，
+//! 以便求值分支可预测。
 
 use alloc::vec::Vec;
 
 #[cfg(feature = "std")]
 use scenekit_core::Color;
 
-/// A keyframe in a [`ScalarCurve`].
+/// [`ScalarCurve`] 中的一个关键帧。
 pub type ScalarKey = (f32, f32);
 
-/// A keyframe in a [`ColorCurve`] (linear rgba).
+/// [`ColorCurve`] 中的一个关键帧（线性 rgba）。
 pub type ColorKey = (f32, [f32; 4]);
 
-/// Sorted keyframe list for one scalar channel.
+/// 单个标量通道的已排序关键帧列表。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ScalarCurve {
@@ -25,14 +24,14 @@ pub struct ScalarCurve {
 }
 
 impl ScalarCurve {
-    /// Creates a curve from keys; they do not need to come pre-sorted.
+    /// 由关键帧创建曲线；它们无需预先排序。
     #[inline]
     pub fn new(mut keys: Vec<ScalarKey>) -> Self {
         keys.sort_by(|a, b| a.0.total_cmp(&b.0));
         Self { keys }
     }
 
-    /// Creates a curve that evaluates to `value` everywhere.
+    /// 创建处处求值为 `value` 的曲线。
     #[inline]
     pub fn constant(value: f32) -> Self {
         Self {
@@ -40,20 +39,20 @@ impl ScalarCurve {
         }
     }
 
-    /// Returns the sorted keys.
+    /// 返回已排序的关键帧。
     #[inline]
     pub fn keys(&self) -> &[ScalarKey] {
         &self.keys
     }
 
-    /// Returns whether the curve has no keys.
+    /// 返回曲线是否没有关键帧。
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
     }
 
-    /// Evaluates at `t`; `t` is clamped to the key span, so values outside
-    /// repeat the first/last keys. Empty curves return `1.0`.
+    /// 在 `t` 处求值；`t` 会钳位到关键帧跨度，因此跨度之外的值
+    /// 重复首/尾关键帧。空曲线返回 `1.0`。
     pub fn eval(&self, t: f32) -> f32 {
         let keys = self.keys.as_slice();
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
@@ -75,7 +74,7 @@ impl ScalarCurve {
     }
 }
 
-/// Sorted keyframe list for one rgba channel (componentwise linear blend).
+/// 单个 rgba 通道的已排序关键帧列表（逐分量线性混合）。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorCurve {
@@ -83,14 +82,14 @@ pub struct ColorCurve {
 }
 
 impl ColorCurve {
-    /// Creates a curve from unsorted keys.
+    /// 由未排序的关键帧创建曲线。
     #[inline]
     pub fn new(mut keys: Vec<ColorKey>) -> Self {
         keys.sort_by(|a, b| a.0.total_cmp(&b.0));
         Self { keys }
     }
 
-    /// Creates a curve that fades `from` to `to` across `[0, 1]`.
+    /// 创建沿 `[0, 1]` 从 `from` 渐变到 `to` 的曲线。
     #[inline]
     pub fn from_to(from: [f32; 4], to: [f32; 4]) -> Self {
         Self {
@@ -98,20 +97,20 @@ impl ColorCurve {
         }
     }
 
-    /// Returns the sorted keys.
+    /// 返回已排序的关键帧。
     #[inline]
     pub fn keys(&self) -> &[ColorKey] {
         &self.keys
     }
 
-    /// Returns whether the curve has no keys.
+    /// 返回曲线是否没有关键帧。
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.keys.is_empty()
     }
 
-    /// Evaluates at `t`; clamped to the key span, componentwise linear.
-    /// Empty curves return white.
+    /// 在 `t` 处求值；钳位到关键帧跨度，逐分量线性。
+    /// 空曲线返回白色。
     pub fn eval(&self, t: f32) -> [f32; 4] {
         let keys = self.keys.as_slice();
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
@@ -140,7 +139,7 @@ impl ColorCurve {
 
 #[cfg(feature = "std")]
 impl ColorCurve {
-    /// Creates a curve from provided colors evaluated as linear rgba.
+    /// 由给定颜色创建曲线，按线性 rgba 求值。
     #[inline]
     pub fn from_colors(keys: Vec<(f32, Color)>) -> Self {
         Self::new(

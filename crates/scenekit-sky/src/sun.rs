@@ -1,30 +1,29 @@
-//! Sun position helpers: elevation/azimuth representation packed into a
-//! [`SunLight`] and the scene light facets scenekit-sky exposes.
+//! 太阳位置辅助工具：将高度角/方位角表示打包进 [`SunLight`]，
+//! 以及 scenekit-sky 暴露的场景光照面。
 
 use scenekit_light::{DirectionalLight, SunLight, sun_direction};
 use scenekit_math::Vec3;
 
-/// Sun elevation/azimuth pair (radians).
+/// 太阳高度角/方位角对（弧度）。
 ///
-/// Degrees helpers make tooling ergonomics easy; radians drive the math and
-/// the GPU uniform.
+/// 角度辅助工具让工具链操作更顺手；弧度驱动数学计算与 GPU uniform。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SunPosition {
-    /// Elevation above the horizon in radians.
+    /// 高于地平线的高度角（弧度）。
     pub elevation: f32,
-    /// Azimuth around `+Y` in radians.
+    /// 绕 `+Y` 的方位角（弧度）。
     pub azimuth: f32,
 }
 
 impl SunPosition {
-    /// Creates a radians-based position.
+    /// 创建基于弧度的位置。
     #[inline]
     pub const fn radians(elevation: f32, azimuth: f32) -> Self {
         Self { elevation, azimuth }
     }
 
-    /// Creates a degrees-based position; angles convert to radians.
+    /// 创建基于角度的位置；角度会转换为弧度。
     #[must_use]
     pub fn degrees(elevation_deg: f32, azimuth_deg: f32) -> Self {
         Self {
@@ -33,21 +32,21 @@ impl SunPosition {
         }
     }
 
-    /// The unit direction vector shining from the sun toward the sky.
+    /// 从太阳朝向天空照射的单位方向向量。
     #[must_use]
     #[inline]
     pub fn direction(&self) -> Vec3 {
         sun_direction(self.elevation, self.azimuth)
     }
 
-    /// Combined "sun and sky" descriptor: a [`SunLight`] plus a panic-free
-    /// [`DirectionalLight`] conversion for registration.
+    /// 组合的“太阳与天空”描述符：一个 [`SunLight`] 加上用于注册的
+    /// 无 panic [`DirectionalLight`] 转换。
     #[must_use]
     pub fn sun_light(&self, intensity: f32) -> SunLight {
         SunLight::from_direction(self.direction(), intensity)
     }
 
-    /// Converts into a registered directional light directly.
+    /// 直接转换为已注册的方向光。
     #[must_use]
     pub fn directional_light(&self, intensity: f32) -> DirectionalLight {
         self.sun_light(intensity).to_directional_light()
@@ -62,8 +61,8 @@ mod tests {
     fn degree_and_radian_positions_agree() {
         let deg = SunPosition::degrees(30.0, 60.0);
         let rad = SunPosition::radians(core::f32::consts::FRAC_PI_6, core::f32::consts::FRAC_PI_3);
-        // Elevation 30 degrees maps exactly to FRAC_PI_6; azimuth 60 deg to
-        // FRAC_PI_3 — both are exact float binaries, so compare tightly.
+        // 高度角 30 度精确映射到 FRAC_PI_6；方位角 60 度到 FRAC_PI_3 ——
+        // 两者都是精确的浮点二进制，因此紧比较。
         assert!((deg.direction().y - rad.direction().y).abs() < 1.0e-6);
         assert!((deg.direction().x - rad.direction().x).abs() < 1.0e-6);
     }

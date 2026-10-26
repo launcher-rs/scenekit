@@ -1,28 +1,27 @@
-//! Flipbook grid animation for particle atlases.
+//! 粒子图集的翻页网格动画。
 //!
-//! A flipbook treats a texture as a uniform grid of animation frames. The
-//! CPU simulator maps every particle's age to one grid cell and emits the
-//! texture-space uv rectangle with the render batch, so the GPU draw path
-//! never performs frame math.
+//! 翻页动画把纹理视为均匀网格的动画帧。CPU 模拟器将每个粒子的年龄映射到
+//! 一个网格单元，并随渲染批次输出纹理空间的 uv 矩形，因此 GPU 绘制路径
+//! 无需执行帧计算。
 
-/// Grid animation parameters for one particle texture.
+/// 单个粒子纹理的网格动画参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FlipbookConfig {
-    /// Meta grid columns.
+    /// 网格列数。
     pub columns: u32,
-    /// Meta grid rows.
+    /// 网格行数。
     pub rows: u32,
-    /// Frames rendered before the animation stops; `0` selects the full grid.
+    /// 动画停止前渲染的帧数；`0` 表示选取整个网格。
     pub frame_count: u32,
-    /// Frames per second.
+    /// 每秒帧数。
     pub fps: f32,
-    /// Restart the animation after the last frame.
+    /// 最后一帧之后重新开始动画。
     pub looping: bool,
 }
 
 impl FlipbookConfig {
-    /// Creates a looping full-grid flipbook.
+    /// 创建循环播放整个网格的翻页动画。
     #[inline]
     pub const fn full(columns: u32, rows: u32, fps: f32) -> Self {
         Self {
@@ -34,7 +33,7 @@ impl FlipbookConfig {
         }
     }
 
-    /// Returns the effective (clamped) frame count.
+    /// 返回有效的（钳位后）帧数。
     #[inline]
     pub const fn effective_frame_count(&self) -> u32 {
         let grid = self.columns * self.rows;
@@ -47,7 +46,7 @@ impl FlipbookConfig {
         }
     }
 
-    /// Returns the frame index for a particle age in seconds.
+    /// 返回给定粒子年龄（秒）对应的帧索引。
     #[inline]
     pub fn frame_at(&self, age: f32) -> u32 {
         let frames = self.effective_frame_count();
@@ -62,10 +61,10 @@ impl FlipbookConfig {
         }
     }
 
-    /// Returns the texture-space uv rect for a frame index as
-    /// `[u0, v0, u1, v1]` with a top-left uv origin.
+    /// 返回给定帧索引的纹理空间 uv 矩形，格式为
+    /// `[u0, v0, u1, v1]`，uv 原点位于左上角。
     ///
-    /// Out-of-range indices wrap modulo the effective frame count.
+    /// 越界的索引会按有效帧数取模回绕。
     #[inline]
     pub const fn uv_rect(&self, frame: u32) -> [f32; 4] {
         let frames = self.effective_frame_count();

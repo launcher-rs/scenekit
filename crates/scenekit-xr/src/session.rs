@@ -1,41 +1,39 @@
-//! XR session plans: modes, reference spaces, feature negotiation, and
-//! the session lifecycle state machine.
+//! XR 会话计划：模式、参考空间、feature 协商与会话生命周期状态机。
 
 use core::fmt;
 
 use scenekit_core::XrSessionId;
 
-/// Runtime environment a session is requested against.
+/// 请求会话时所针对的运行时环境。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrSessionMode {
-    /// Inline AR: the experience renders inside the existing page/window.
+    /// 内嵌 AR：体验在现有页面/窗口内渲染。
     Inline,
-    /// Fully immersive virtual reality headed display.
+    /// 完全沉浸的虚拟现实头显显示。
     ImmersiveVr,
-    /// Immersive passthrough augmented reality, the scenekit default for
-    /// mobile WebXR.
+    /// 沉浸式透视增强现实，scenekit 针对移动 WebXR 的默认模式。
     #[default]
     ImmersiveAr,
 }
 
 impl XrSessionMode {
-    /// Returns whether the mode expects passthrough video mixing.
+    /// 返回该模式是否期望混合透视视频。
     #[inline]
     #[must_use]
     pub const fn is_passthrough(self) -> bool {
         matches!(self, Self::ImmersiveAr | Self::Inline)
     }
 
-    /// Returns whether the session is fully immersive (head-tracked).
+    /// 返回会话是否完全沉浸（头部跟踪）。
     #[inline]
     #[must_use]
     pub const fn is_immersive(self) -> bool {
         !matches!(self, Self::Inline)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -47,31 +45,31 @@ impl XrSessionMode {
     }
 }
 
-/// Local coordinate reference space a session anchors world content to.
+/// 会话用来挂接世界内容的本地参考空间。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrReferenceSpace {
-    /// Head-locked space; never stationary, used for HUD content.
+    /// 头部锁定空间，从不静止，用于 HUD 内容。
     Viewer,
-    /// Stationary space at the initial spectator position.
+    /// 位于初始观看位置的静止空间。
     #[default]
     Local,
-    /// Stationary space with the floor at `Y = 0`.
+    /// 地面位于 `Y = 0` 的静止空间。
     BoundedFloor,
-    /// Ultimate room-scale space with a reproducible floor origin.
+    /// 规格最高的房间级空间，地面原点可复现。
     Stage,
 }
 
 impl XrReferenceSpace {
-    /// Returns whether the space guarantees a known floor height.
+    /// 返回该空间是否保证已知地面高度。
     #[inline]
     #[must_use]
     pub const fn has_floor(self) -> bool {
         matches!(self, Self::BoundedFloor | Self::Stage)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -84,35 +82,35 @@ impl XrReferenceSpace {
     }
 }
 
-/// Fixed-capacity bitset of negotiated XR session features.
+/// 已协商 XR 会话 feature 的定容量位集。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrFeatures {
     bits: u32,
 }
 
-/// Number of recognized XR features; the negotiation bitset width.
+/// 可识别的 XR feature 数量，也就是协商位集的宽度。
 pub const XR_FEATURE_COUNT: usize = 8;
 
 impl XrFeatures {
-    /// Hand input sources (grip + pointer poses).
+    /// 手部输入源（握持姿态加指针姿态）。
     pub const CONTROLLERS: Self = Self::from_bits(1 << 0);
-    /// Full articulated hand tracking.
+    /// 完整的关节手部跟踪。
     pub const HANDS: Self = Self::from_bits(1 << 1);
-    /// Ray/plane intersection probes against the real world.
+    /// 针对真实世界的射线/平面相交探测。
     pub const HIT_TEST: Self = Self::from_bits(1 << 2);
-    /// Persistent world-locked anchors.
+    /// 持久的世界锁定锚点。
     pub const ANCHORS: Self = Self::from_bits(1 << 3);
-    /// Real-world plane detection (floor, wall, table, ...).
+    /// 真实世界平面检测（地面、墙面、桌面等）。
     pub const PLANES: Self = Self::from_bits(1 << 4);
-    /// Depth-aware camera images or raw depth buffers.
+    /// 带深度信息的相机图像或原始深度缓冲。
     pub const DEPTH_SENSING: Self = Self::from_bits(1 << 5);
-    /// Runtime-provided lighting estimates for scene lights.
+    /// 运行时提供、可作用于场景灯光的光照估算。
     pub const LIGHT_ESTIMATION: Self = Self::from_bits(1 << 6);
-    /// Video passthrough or environmental blending.
+    /// 视频透视或环境混合。
     pub const PASSTHROUGH: Self = Self::from_bits(1 << 7);
 
-    /// Constructs a feature set from raw bits.
+    /// 由原始位构造 feature 集合。
     #[inline]
     #[must_use]
     pub const fn from_bits(bits: u32) -> Self {
@@ -121,63 +119,63 @@ impl XrFeatures {
         }
     }
 
-    /// Returns the raw feature bits.
+    /// 返回原始 feature 位。
     #[inline]
     #[must_use]
     pub const fn bits(self) -> u32 {
         self.bits
     }
 
-    /// Returns the empty feature set.
+    /// 返回空的 feature 集合。
     #[inline]
     #[must_use]
     pub const fn empty() -> Self {
         Self { bits: 0 }
     }
 
-    /// Returns whether `self` contains every feature in `other`.
+    /// 返回 `self` 是否包含 `other` 的全部 feature。
     #[inline]
     #[must_use]
     pub const fn contains(self, other: Self) -> bool {
         (self.bits & other.bits) == other.bits
     }
 
-    /// Returns whether `self` contains none of `other`.
+    /// 返回 `self` 是否完全不包含 `other`。
     #[inline]
     #[must_use]
     pub const fn intersects(self, other: Self) -> bool {
         (self.bits & other.bits) != 0
     }
 
-    /// Returns whether no feature is negotiated.
+    /// 返回是否未协商任何 feature。
     #[inline]
     #[must_use]
     pub const fn is_empty(self) -> bool {
         self.bits == 0
     }
 
-    /// Union of two feature sets.
+    /// 两个 feature 集合的并集。
     #[inline]
     #[must_use]
     pub const fn union(self, other: Self) -> Self {
         Self::from_bits(self.bits | other.bits)
     }
 
-    /// Removes every feature in `other`.
+    /// 移除 `other` 中的全部 feature。
     #[inline]
     #[must_use]
     pub const fn without(self, other: Self) -> Self {
         Self::from_bits(self.bits & !other.bits)
     }
 
-    /// Keeps only the features of `other`.
+    /// 只保留 `other` 中的 feature。
     #[inline]
     #[must_use]
     pub const fn intersection(self, other: Self) -> Self {
         Self::from_bits(self.bits & other.bits)
     }
 
-    /// Returns the name of feature `index`, `None` when out of bounds.
+    /// 返回序号 `index` 的 feature 名称；越界时返回 `None`。
     #[inline]
     #[must_use]
     pub fn name_at(self, index: usize) -> Option<&'static str> {
@@ -190,7 +188,7 @@ impl XrFeatures {
         Some(FEATURE_NAMES[index])
     }
 
-    /// Iterates the enabled feature names in stable bit order.
+    /// 按稳定的位序遍历已启用的 feature 名称。
     pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
         (0..XR_FEATURE_COUNT)
             .filter(move |&i| (self.bits & (1 << i)) != 0)
@@ -198,15 +196,14 @@ impl XrFeatures {
             .take(XR_FEATURE_COUNT)
     }
 
-    /// Feature set typical of mobile AR (passthrough + hit tests + planes).
+    /// 移动 AR 的典型 feature 集合（透视 + 命中测试 + 平面）。
     #[inline]
     #[must_use]
     pub const fn mobile_ar() -> Self {
         Self::from_bits((1 << 2) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6) | (1 << 7))
     }
 
-    /// Feature set typical of room-scale VR: controllers and hands, no
-    /// passthrough (that belongs to AR sessions).
+    /// 房间级 VR 的典型 feature 集合：控制器与手部，不含透视（那属于 AR 会话）。
     #[inline]
     #[must_use]
     pub const fn room_scale_vr() -> Self {
@@ -230,7 +227,7 @@ impl core::ops::BitOrAssign for XrFeatures {
     }
 }
 
-/// Names for [`XR_FEATURE_COUNT`] features, index-matched to the bitset.
+/// [`XR_FEATURE_COUNT`] 个 feature 的名称，索引与位集一一对应。
 pub const FEATURE_NAMES: [&str; XR_FEATURE_COUNT] = [
     "controllers",
     "hands",
@@ -242,7 +239,7 @@ pub const FEATURE_NAMES: [&str; XR_FEATURE_COUNT] = [
     "passthrough",
 ];
 
-/// Stable iterator over enabled feature names.
+/// 遍历已启用 feature 名称的稳定迭代器。
 #[derive(Clone, Debug)]
 pub struct XrFeatureIter<'a> {
     features: &'a XrFeatures,
@@ -271,7 +268,7 @@ impl Iterator for XrFeatureIter<'_> {
 }
 
 impl XrFeatures {
-    /// Returns a stable, deterministic iterator over enabled feature names.
+    /// 返回遍历已启用 feature 名称的稳定且确定的迭代器。
     #[inline]
     #[must_use]
     pub fn iter(&self) -> XrFeatureIter<'_> {
@@ -282,24 +279,24 @@ impl XrFeatures {
     }
 }
 
-/// Foveation level: how aggressively outward-frame pixels are compressed.
+/// 注视点渲染等级：对视野边缘像素的压缩强度。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrFoveation {
-    /// No foveation; maximum peripheral detail.
+    /// 不做注视点渲染，周边细节保留最多。
     None,
-    /// Slight compression; a safe default.
+    /// 轻微压缩，安全的默认值。
     #[default]
     Low,
-    /// Visible compression; recommended for heavy scenes.
+    /// 压缩可见，推荐用于负载较重的场景。
     Medium,
-    /// Aggressive compression; maximum throughput.
+    /// 激进压缩，吞吐最大。
     High,
 }
 
 impl XrFoveation {
-    /// Returns `0..=3` for WGSL packing into WebGPU uniform words.
+    /// 返回 `0..=3`，便于在 WGSL 中打包进 WebGPU 的 uniform 字。
     #[inline]
     #[must_use]
     pub const fn to_unit(self) -> u32 {
@@ -311,7 +308,7 @@ impl XrFoveation {
         }
     }
 
-    /// Returns the level from an integer, clamping unknown values.
+    /// 由整数得到等级，未知值会被钳制。
     #[inline]
     #[must_use]
     pub const fn from_unit(value: u32) -> Self {
@@ -325,22 +322,21 @@ impl XrFoveation {
     }
 }
 
-/// Errors raised while negotiating a session plan.
+/// 协商会话计划时产生的错误。
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum XrSessionPlanError {
-    /// An inline session requested a feature that only immersive modes
-    /// support.
+    /// 内嵌会话请求了只有沉浸模式才支持的 feature。
     FeatureRequiresImmersive,
-    /// A VR session requested passthrough-only features.
+    /// VR 会话请求了只有透视才能提供的 feature。
     PassthroughRequiresAr,
-    /// The requested floor reference space lacks passthrough support.
+    /// 请求的地面参考空间缺少透视支持。
     FloorWithoutPassthrough,
-    /// The requested state transition is illegal for the lifecycle.
+    /// 请求的状态转换不符合生命周期规则。
     IllegalTransition {
-        /// The state the plan was in.
+        /// 计划当时所处的状态。
         from: XrSessionState,
-        /// The state the plan was asked to move to.
+        /// 计划被要求转入的状态。
         to: XrSessionState,
     },
 }
@@ -373,30 +369,30 @@ impl fmt::Display for XrSessionPlanError {
 
 impl core::error::Error for XrSessionPlanError {}
 
-/// Lifecycle stages of an XR session.
+/// XR 会话的生命周期阶段。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrSessionState {
-    /// No session has been requested yet.
+    /// 尚未请求任何会话。
     #[default]
     Idle,
-    /// A request is in flight (waiting for user permission).
+    /// 请求正在处理（等待用户授权）。
     Requesting,
-    /// Request granted; the runtime is starting up.
+    /// 请求已获准，运行时正在启动。
     Starting,
-    /// Presentation frames are flowing.
+    /// 正在输出呈现帧。
     Active,
-    /// Presentation is paused (blur, notification, ...).
+    /// 呈现已暂停（失焦、通知等）。
     Paused,
-    /// A graceful `end()` was requested.
+    /// 已请求优雅地调用 `end()`。
     Ending,
-    /// Session ended; no more frames flow.
+    /// 会话已结束，不再有帧输出。
     Ended,
 }
 
 impl XrSessionState {
-    /// Returns whether state `from` may advance directly to `to`.
+    /// 返回是否可以从 `from` 直接推进到 `to`。
     #[inline]
     #[must_use]
     pub const fn can_transition(from: Self, to: Self) -> bool {
@@ -417,27 +413,26 @@ impl XrSessionState {
     }
 }
 
-/// Deterministic CPU plan of an XR session: mode, reference space,
-/// negotiated features, and foveation.
+/// XR 会话的确定性 CPU 计划：模式、参考空间、已协商 feature 与注视点等级。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrSessionPlan {
-    /// Opaque session identifier.
+    /// 不透明的会话标识。
     pub id: XrSessionId,
-    /// Requested session mode.
+    /// 请求的会话模式。
     pub mode: XrSessionMode,
-    /// Reference space world content anchors to.
+    /// 世界内容挂接所依据的参考空间。
     pub reference_space: XrReferenceSpace,
-    /// Features requested from the runtime.
+    /// 向运行时请求的 feature。
     pub features: XrFeatures,
-    /// Head-mounted foveation level.
+    /// 头显上的注视点渲染等级。
     pub foveation: XrFoveation,
-    /// Current lifecycle state.
+    /// 当前的生命周期状态。
     pub state: XrSessionState,
 }
 
 impl XrSessionPlan {
-    /// Creates a fully immersive VR session plan.
+    /// 创建完全沉浸的 VR 会话计划。
     #[inline]
     #[must_use]
     pub fn immersive_vr() -> Self {
@@ -451,7 +446,7 @@ impl XrSessionPlan {
         }
     }
 
-    /// Creates an immersive AR session plan with mobile-AR features.
+    /// 创建带移动 AR feature 的沉浸 AR 会话计划。
     #[inline]
     #[must_use]
     pub fn immersive_ar() -> Self {
@@ -465,7 +460,7 @@ impl XrSessionPlan {
         }
     }
 
-    /// Creates an inline (page-embedded) session plan.
+    /// 创建内嵌（嵌入页面）的会话计划。
     #[inline]
     #[must_use]
     pub fn inline() -> Self {
@@ -479,7 +474,7 @@ impl XrSessionPlan {
         }
     }
 
-    /// Returns the plan with a new session id.
+    /// 返回设置了新会话 id 的计划。
     #[inline]
     #[must_use]
     pub const fn with_id(mut self, id: XrSessionId) -> Self {
@@ -487,7 +482,7 @@ impl XrSessionPlan {
         self
     }
 
-    /// Returns the plan with a new reference space.
+    /// 返回设置了新参考空间的计划。
     #[inline]
     #[must_use]
     pub const fn with_reference_space(mut self, space: XrReferenceSpace) -> Self {
@@ -495,7 +490,7 @@ impl XrSessionPlan {
         self
     }
 
-    /// Returns the plan with new requested features.
+    /// 返回设置了新请求 feature 的计划。
     #[inline]
     #[must_use]
     pub const fn with_features(mut self, features: XrFeatures) -> Self {
@@ -503,7 +498,7 @@ impl XrSessionPlan {
         self
     }
 
-    /// Returns the plan with a new foveation level.
+    /// 返回设置了新注视点等级的计划。
     #[inline]
     #[must_use]
     pub const fn with_foveation(mut self, foveation: XrFoveation) -> Self {
@@ -511,10 +506,9 @@ impl XrSessionPlan {
         self
     }
 
-    /// Validates mode/feature/space consistency.
+    /// 校验模式、feature 与空间三者是否自洽。
     ///
-    /// Returns `Err` with the specific violation when the plan could not
-    /// be granted by any known runtime.
+    /// 若任何已知运行时都无法授予该计划，返回 `Err` 并指明违反的具体约束。
     pub fn validate(&self) -> Result<(), XrSessionPlanError> {
         if !self.mode.is_immersive()
             && self.features.intersects(
@@ -540,10 +534,9 @@ impl XrSessionPlan {
         Ok(())
     }
 
-    /// Advances the lifecycle when `to` is a legal transition.
+    /// 当 `to` 是合法转换时推进生命周期。
     ///
-    /// Returns `Err` and leaves the plan untouched on illegal moves so the
-    /// state machine stays deterministic.
+    /// 非法转换会返回 `Err` 且不改动计划，从而保证状态机依然确定。
     pub fn advance(&mut self, to: XrSessionState) -> Result<(), XrSessionPlanError> {
         let from = self.state;
         if XrSessionState::can_transition(from, to) {
@@ -554,20 +547,20 @@ impl XrSessionPlan {
         }
     }
 
-    /// Returns whether presentation frames should flow right now.
+    /// 返回当前是否应当输出呈现帧。
     #[inline]
     #[must_use]
     pub const fn is_presenting(&self) -> bool {
         matches!(self.state, XrSessionState::Active)
     }
 
-    /// Builds a stereo camera rig from this session's head pose estimate.
+    /// 依据本会话的头部姿态估计构建立体相机装置。
     ///
-    /// Rigs always carry the default headset frustum; callers override
-    /// `with_eye` when the runtime reports real projection values.
+    /// 装置总是携带默认头显视锥；当运行时上报真实投影值时，由调用方用
+    /// `with_eye` 覆盖。
     #[must_use]
     pub fn camera_rig(&self, head: scenekit_math::Transform) -> scenekit_camera::XrCameraRig {
-        let _ = self.foveation; // foveation is a compositor setting, not a projection one.
+        let _ = self.foveation; // 注视点等级是合成器的设置，与投影无关。
         scenekit_camera::XrCameraRig::new().with_head(head)
     }
 }

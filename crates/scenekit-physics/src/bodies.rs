@@ -1,57 +1,56 @@
-//! Rigid body state with sleeping and deterministic integration inputs.
+//! 刚体状态，含休眠与确定性积分输入。
 
 use scenekit_math::{Quat, Transform, Vec3};
 
-/// Default world gravity on Earth, m/s^2 (magnitude).
+/// 地球上的默认世界重力，m/s^2（大小）。
 pub const GRAVITY_DEFAULT: f32 = 9.81;
 
-/// Velocity magnitude clamped by the solver to keep the world sane.
+/// 求解器钳制的速度大小上限，用以维持世界稳定。
 pub const MAX_LINEAR_VELOCITY: f32 = 1_000.0;
 
-/// Integration substeps the world may run per `step`.
+/// 每次 `step` 中世界最多执行的积分子步数。
 pub const MAX_SUBSTEPS: usize = 4;
 
-/// Minimum mass a dynamic body may carry (kg).
+/// 动态刚体可携带的最小质量（kg）。
 pub const MIN_BODY_MASS: f32 = 0.0001;
 
-/// Behavioral archetype of a body inside the world step.
+/// 刚体在世界步进中的行为类型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum RigidBodyKind {
-    /// Never moves; kinematic anchors and static scenery.
+    /// 永不移动；运动学锚点与静态布景。
     #[default]
     Static,
-    /// Moves only by explicit velocity writes; animators own the transform.
+    /// 只通过显式写入速度移动；变换由动画器掌控。
     KinematicPosition,
-    /// Fully simulated; gravity and impulses apply.
+    /// 完全模拟；受重力与冲量作用。
     Dynamic,
 }
 
 impl RigidBodyKind {
-    /// Returns whether the solver integrates gravity for this kind.
+    /// 返回求解器是否对该类型积分重力。
     #[inline]
     #[must_use]
     pub const fn is_dynamically_forced(self) -> bool {
         matches!(self, Self::Dynamic)
     }
 
-    /// Returns whether the solver allows this kind to be displaced by
-    /// contact resolution positions.
+    /// 返回求解器是否允许该类型被接触解算出的位置推移。
     #[inline]
     #[must_use]
     pub const fn can_be_pushed(self) -> bool {
         matches!(self, Self::Dynamic)
     }
 
-    /// Returns whether the body drives other bodies through velocity math.
+    /// 返回该刚体是否会通过速度计算驱动其他刚体。
     #[inline]
     #[must_use]
     pub const fn pushes_others(self) -> bool {
         matches!(self, Self::Dynamic | Self::KinematicPosition)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -63,24 +62,24 @@ impl RigidBodyKind {
     }
 }
 
-/// Sleeping bookkeeping for the solver's hot loop.
+/// 供求解器热循环使用的休眠记账。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SleepState {
-    /// Consecutive frames below the motion threshold.
+    /// 低于运动阈值的连续帧数。
     pub still_frames: u32,
-    /// Whether the body is currently asleep.
+    /// 刚体当前是否处于休眠。
     pub asleep: bool,
 }
 
-/// Motion threshold in m/s below which sleep counting begins.
+/// 开始计入休眠判定的运动阈值，m/s。
 pub const SLEEP_MOTION_THRESHOLD: f32 = 0.05;
 
-/// Frames a body must stay still before dropping into sleep.
+/// 刚体进入休眠前需要保持静止的帧数。
 pub const SLEEP_FRAME_THRESHOLD: u32 = 60;
 
 impl SleepState {
-    /// Sleep accounting per frame; returns true on transitions to sleep.
+    /// 逐帧休眠记账；刚转入休眠时返回 true。
     #[must_use]
     pub fn tally(&mut self, motion: f32) -> bool {
         if motion < SLEEP_MOTION_THRESHOLD {
@@ -96,7 +95,7 @@ impl SleepState {
         false
     }
 
-    /// Wakes the body; returns whether this was a fresh wake.
+    /// 唤醒刚体；返回本次是否真的唤醒了休眠中的刚体。
     #[inline]
     pub fn wake(&mut self) -> bool {
         let was = self.asleep;
@@ -106,43 +105,42 @@ impl SleepState {
     }
 }
 
-/// One rigid body in the world's slot array.
+/// 世界槽位数组中的一个刚体。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PhysicsBody {
-    /// Opaque body identifier handed out by the world.
+    /// 世界分配的不透明刚体标识。
     pub id: scenekit_core::PhysicsBodyId,
-    /// Behavioral kind.
+    /// 行为类型。
     pub kind: RigidBodyKind,
-    /// Current world transform.
+    /// 当前的世界变换。
     pub transform: Transform,
-    /// Linear velocity, m/s.
+    /// 线速度，m/s。
     pub linear_velocity: Vec3,
-    /// Angular velocity (about each tracking axis), rad/s.
+    /// 角速度（绕各跟踪轴），rad/s。
     pub angular_velocity: Vec3,
-    /// Mass in kg; statics ignore it.
+    /// 质量，kg；静态刚体忽略它。
     pub mass: f32,
-    /// Gravity scale multiplier `>= 0`.
+    /// 重力缩放倍数 `>= 0`。
     pub gravity_scale: f32,
-    /// Linear velocity damping applied per second.
+    /// 每秒施加的线速度阻尼。
     pub linear_damping: f32,
-    /// Angular velocity damping applied per second.
+    /// 每秒施加的角速度阻尼。
     pub angular_damping: f32,
-    /// Restitution `0..=1` used when this body hits another.
+    /// 该刚体撞上其他刚体时使用的弹性系数 `0..=1`。
     pub restitution: f32,
-    /// Friction coefficient `0..=1`.
+    /// 摩擦系数 `0..=1`。
     pub friction: f32,
-    /// Sleeping bookkeeping.
+    /// 休眠记账。
     pub sleep: SleepState,
-    /// Accumulated force this step (nondeterministic ordering if used
-    /// from multiple systems; single-writer contract applies).
+    /// 本步累加的力（若多个系统同时写入则顺序不确定；需遵守单写者约定）。
     pub force_accumulator: Vec3,
-    /// Grabbed payload attached by the app (mesh id etc.).
+    /// 应用挂载的随体数据（网格 id 等）。
     pub payload: u64,
 }
 
 impl PhysicsBody {
-    /// Static scenery placeholder.
+    /// 创建静态布景的占位刚体。
     #[must_use]
     pub fn new(transform: Transform) -> Self {
         Self {
@@ -163,7 +161,7 @@ impl PhysicsBody {
         }
     }
 
-    /// Returns the body with a new kind.
+    /// 返回设置了新行为类型的刚体。
     #[inline]
     #[must_use]
     pub const fn with_kind(mut self, kind: RigidBodyKind) -> Self {
@@ -171,7 +169,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body with a collider shape hint (consumed by the world).
+    /// 返回带碰撞体形状提示的刚体（由世界读取）。
     #[inline]
     #[must_use]
     pub const fn with_shape(mut self, shape: crate::colliders::ColliderShape) -> Self {
@@ -179,8 +177,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body with a new mass, clamped above
-    /// [`MIN_BODY_MASS`].
+    /// 返回设置了新质量的刚体，质量不低于 [`MIN_BODY_MASS`]。
     #[inline]
     #[must_use]
     pub const fn with_mass(mut self, mass: f32) -> Self {
@@ -192,7 +189,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body with a new gravity scale.
+    /// 返回设置了新重力缩放的刚体。
     #[inline]
     #[must_use]
     pub const fn with_gravity_scale(mut self, scale: f32) -> Self {
@@ -200,7 +197,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body with new surface coefficients.
+    /// 返回设置了新表面系数的刚体。
     #[inline]
     #[must_use]
     pub const fn with_surface(mut self, restitution: f32, friction: f32) -> Self {
@@ -209,7 +206,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body with new damping coefficients.
+    /// 返回设置了新阻尼系数的刚体。
     #[inline]
     #[must_use]
     pub const fn with_damping(mut self, linear: f32, angular: f32) -> Self {
@@ -218,7 +215,7 @@ impl PhysicsBody {
         self
     }
 
-    /// Returns the body stamped with an app payload (`mesh id` etc).
+    /// 返回写入了应用随体数据（`mesh id` 等）的刚体。
     #[inline]
     #[must_use]
     pub const fn with_payload(mut self, payload: u64) -> Self {
@@ -226,15 +223,14 @@ impl PhysicsBody {
         self
     }
 
-    /// Sleep accounting against this body's motion energy each frame.
+    /// 每帧依据该刚体的运动能量做休眠记账。
     #[inline]
     #[must_use]
     pub fn motion_speed(&self) -> f32 {
         self.linear_velocity.length()
     }
 
-    /// Integrated velocity after `dt` with damping; used directly by the
-    /// world's substeps (single consumer).
+    /// 经过 `dt` 并施加阻尼后的积分速度；由世界的子步直接调用（唯一消费者）。
     pub fn integrate_velocity(&mut self, gravity: Vec3, dt: f32) {
         if self.kind.is_dynamically_forced() {
             let accel = gravity * self.gravity_scale;
@@ -251,7 +247,7 @@ impl PhysicsBody {
         self.force_accumulator = Vec3::ZERO;
     }
 
-    /// Advance the transform using the current velocities over `dt`.
+    /// 用当前速度在 `dt` 内推进变换。
     #[must_use]
     pub fn advance_transform(&self, dt: f32) -> Transform {
         if dt <= 0.0 {
@@ -270,21 +266,21 @@ impl PhysicsBody {
         )
     }
 
-    /// Adds a world-space impulse; wakes the body.
+    /// 施加一个世界空间冲量；会唤醒刚体。
     #[inline]
     pub fn apply_impulse(&mut self, impulse: Vec3) {
         self.linear_velocity += impulse * (1.0 / self.mass.max(MIN_BODY_MASS));
         self.sleep.wake();
     }
 
-    /// Adds a force contribution for the next step; wakes the body.
+    /// 为下一步累加一个力；会唤醒刚体。
     #[inline]
     pub fn apply_force(&mut self, force: Vec3) {
         self.force_accumulator += force;
         self.sleep.wake();
     }
 
-    /// Teleports the body (kinematics set velocity separately).
+    /// 瞬移刚体（运动学需另行设置速度）。
     #[inline]
     pub fn set_transform(&mut self, transform: Transform) {
         self.transform = transform;
@@ -292,7 +288,7 @@ impl PhysicsBody {
     }
 }
 
-/// Per-second exponential damping factor, clamped to a sane frame range.
+/// 每秒指数阻尼系数，钳制到合理的帧范围内。
 #[inline]
 #[must_use]
 fn damp_factor(damping: f32, dt: f32) -> f32 {
@@ -303,7 +299,7 @@ fn damp_factor(damping: f32, dt: f32) -> f32 {
     }
 }
 
-/// Deterministic small-angle Euler blend for integrated spin.
+/// 用于积分自转的确定性小角度欧拉混合。
 #[inline]
 #[must_use]
 fn euler_blend(pitch: f32, yaw: f32, roll: f32) -> Quat {

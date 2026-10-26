@@ -13,12 +13,12 @@ use crate::node::{
 use crate::post::PostNodeEffect;
 use crate::value::{NodeValue, NodeValueKind};
 
-/// Configuration for WGSL generation.
+/// WGSL 生成的配置。
 #[derive(Clone, Copy, Debug)]
 pub struct WgslOptions {
-    /// Name of the generated vertex entry point.
+    /// 生成的顶点入口点名称。
     pub vertex_entry: &'static str,
-    /// Name of the generated fragment entry point.
+    /// 生成的片元入口点名称。
     pub fragment_entry: &'static str,
 }
 
@@ -32,7 +32,7 @@ impl Default for WgslOptions {
     }
 }
 
-/// A generated WGSL program: material or post-processing stage.
+/// 生成的 WGSL 程序：材质或后处理阶段。
 #[derive(Clone, Debug)]
 pub struct NodeWgslProgram {
     label: Option<String>,
@@ -40,19 +40,19 @@ pub struct NodeWgslProgram {
 }
 
 impl NodeWgslProgram {
-    /// Returns the program label, when set.
+    /// 返回程序标签，若已设置。
     #[inline]
     pub fn label(&self) -> Option<&str> {
         self.label.as_deref()
     }
 
-    /// Returns the WGSL source.
+    /// 返回 WGSL 源码。
     #[inline]
     pub fn source(&self) -> &str {
         &self.source
     }
 
-    /// Consumes the program and returns the raw source.
+    /// 消耗程序并返回原始源码。
     #[inline]
     pub fn into_source(self) -> String {
         self.source
@@ -65,18 +65,18 @@ impl fmt::Display for NodeWgslProgram {
     }
 }
 
-/// Compilation scopes covered by the shared statement engine.
+/// 共享语句编译器覆盖的编译作用域。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Scope {
-    /// Material vertex stage.
+    /// 材质顶点阶段。
     Vertex,
-    /// Material fragment stage.
+    /// 材质片元阶段。
     Fragment,
-    /// Full-screen post stage.
+    /// 全屏后处理阶段。
     Post,
 }
 
-/// Library helper demands discovered while compiling statements.
+/// 编译语句期间发现的库辅助函数需求。
 #[derive(Clone, Copy, Debug, Default)]
 pub(crate) struct Needs {
     pub(crate) lambert: bool,
@@ -91,17 +91,16 @@ pub(crate) struct Needs {
 }
 
 impl Needs {
-    /// Whether any lighting helper is referenced.
+    /// 是否引用了任一光照辅助函数。
     pub(crate) fn any_lighting(&self) -> bool {
         self.lambert || self.phong || self.toon
     }
 }
 
-/// Shared statement compiler used by the WGSL and GLSL backends.
+/// WGSL 与 GLSL 后端共用的语句编译器。
 ///
-/// Statements are emitted in deterministic evaluation order with
-/// common-subexpression elimination: nodes with identical (kind, inputs)
-/// payloads reuse the earlier statement instead of re-emitting it.
+/// 语句按确定性的求值顺序发射，并做公共子表达式消除：(kind, inputs) 载荷
+/// 完全相同的节点复用先前的语句，而不再重复发射。
 pub(crate) struct Engine<'g, 'r> {
     wgsl: bool,
     scope: Scope,
@@ -109,14 +108,14 @@ pub(crate) struct Engine<'g, 'r> {
     resolved: &'r BTreeMap<ShaderNodeId, Option<NodeValueKind>>,
     aliases: BTreeMap<ShaderNodeId, ShaderNodeId>,
     seen: BTreeMap<Vec<u8>, ShaderNodeId>,
-    /// Lowered statements in evaluation order.
+    /// 按求值顺序存放的已生成语句。
     pub statements: String,
-    /// Library demands discovered during compilation.
+    /// 编译期间发现的库辅助函数需求。
     pub needs: Needs,
 }
 
 impl<'g, 'r> Engine<'g, 'r> {
-    /// Creates a statement compiler for one shader scope.
+    /// 为单个着色器作用域创建语句编译器。
     pub(crate) fn new(
         wgsl: bool,
         scope: Scope,
@@ -135,7 +134,7 @@ impl<'g, 'r> Engine<'g, 'r> {
         }
     }
 
-    /// Compiles every node in the given evaluation order.
+    /// 按给定的求值顺序编译全部节点。
     pub(crate) fn compile_order(&mut self, order: &[ShaderNodeId]) {
         for id in order {
             let Some(node) = self.graph.get(*id) else {
@@ -165,7 +164,7 @@ impl<'g, 'r> Engine<'g, 'r> {
 
     fn track_needs(&mut self, kind: &ShaderNodeKind) {
         if matches!(self.scope, Scope::Vertex) {
-            // Vertex statements never use library helpers.
+            // 顶点语句从不使用库辅助函数。
             return;
         }
         match kind {
@@ -202,7 +201,7 @@ impl<'g, 'r> Engine<'g, 'r> {
         format!("n{}", current.0)
     }
 
-    // -- input resolution ------------------------------------------------------
+    // -- 输入解析 ------------------------------------------------------
 
     fn input(&self, node: &ShaderNodeData, slot: usize) -> (String, NodeValueKind) {
         match node.input(slot) {
@@ -242,7 +241,7 @@ impl<'g, 'r> Engine<'g, 'r> {
 
     fn float_text(&self, value: f32) -> String {
         if !value.is_finite() {
-            // Non-finite baked constants clamp to zero at generation time.
+            // 非有限的烘焙常量在生成时钳制为 0。
             return if self.wgsl {
                 "0f".to_string()
             } else {
@@ -263,7 +262,7 @@ impl<'g, 'r> Engine<'g, 'r> {
         }
     }
 
-    // -- expression builders -----------------------------------------------------
+    // -- 表达式构造 -----------------------------------------------------
 
     fn expression(&self, node: &ShaderNodeData) -> String {
         match &node.kind {
@@ -584,9 +583,9 @@ impl<'g, 'r> Engine<'g, 'r> {
         }
     }
 
-    // -- port resolution -----------------------------------------------------------
+    // -- 端口解析 -----------------------------------------------------------
 
-    /// Renders an output port expression, defaulting like the graph contract.
+    /// 渲染输出端口表达式，缺省行为遵循图的约定。
     pub(crate) fn port_text(&self, port: Option<&NodeInput>) -> String {
         match port {
             Some(NodeInput::Value(value)) => self.literal(value),
@@ -595,7 +594,7 @@ impl<'g, 'r> Engine<'g, 'r> {
         }
     }
 
-    /// Renders the fragment color port expression.
+    /// 渲染片元颜色端口表达式。
     pub(crate) fn color_port_text(&self) -> String {
         match self.graph.fragment_color() {
             Some(NodeInput::Value(value)) => self.literal(value),
@@ -604,7 +603,7 @@ impl<'g, 'r> Engine<'g, 'r> {
         }
     }
 
-    /// Renders the fragment alpha port; `None` falls back to `1.0`.
+    /// 渲染片元 alpha 端口；`None` 回退为 `1.0`。
     pub(crate) fn alpha_port_text(&self) -> String {
         match self.graph.fragment_alpha() {
             Some(port) => self.port_text(Some(port)),
@@ -613,7 +612,7 @@ impl<'g, 'r> Engine<'g, 'r> {
     }
 }
 
-/// Vector constructor prefix for a value kind.
+/// 值类别的向量构造器前缀。
 pub(crate) fn ctor(kind: NodeValueKind, wgsl: bool) -> String {
     if wgsl {
         format!("{}(", kind.wgsl_type())
@@ -622,7 +621,7 @@ pub(crate) fn ctor(kind: NodeValueKind, wgsl: bool) -> String {
     }
 }
 
-/// Builds the deterministic CSE key of one node.
+/// 构造单个节点的确定性 CSE 键。
 fn cse_key(node: &ShaderNodeData) -> Vec<u8> {
     let mut key = Vec::new();
     encode_kind_payload(&node.kind, &mut key);
@@ -643,7 +642,7 @@ fn cse_key(node: &ShaderNodeData) -> Vec<u8> {
     key
 }
 
-/// Resolves the value kind of a port from the resolved node table.
+/// 依据已解析节点表解析端口的值类别。
 pub(crate) fn port_resolved_kind(
     resolved: &BTreeMap<ShaderNodeId, Option<NodeValueKind>>,
     port: Option<&NodeInput>,
@@ -656,12 +655,11 @@ pub(crate) fn port_resolved_kind(
     }
 }
 
-/// Generates the WGSL module for a node material, matching the scenekit
-/// renderer bind-group contract (frame group 0, object group 1, material
-/// group 2, lights group 3).
+/// 为节点材质生成 WGSL 模块，符合 scenekit 渲染器的绑定组约定（group 0 帧、
+/// group 1 对象、group 2 材质、group 3 灯光）。
 ///
-/// # Errors
-/// Returns the first [`NodeDiagnostic`] produced by graph validation.
+/// # 错误
+/// 返回图校验产生的第一条 [`NodeDiagnostic`]。
 pub fn generate_material_wgsl(
     material: &NodeMaterial,
     options: &WgslOptions,
@@ -708,12 +706,11 @@ pub fn generate_material_wgsl(
     })
 }
 
-/// Generates the WGSL module for a full-screen post node effect, matching
-/// the scenekit post-process binding contract (group 0: texture, sampler,
-/// `PostParams` uniform).
+/// 为全屏后处理节点效果生成 WGSL 模块，符合 scenekit 的后处理绑定约定
+/// （group 0：纹理、采样器、`PostParams` uniform）。
 ///
-/// # Errors
-/// Returns the first [`NodeDiagnostic`] produced by graph validation.
+/// # 错误
+/// 返回图校验产生的第一条 [`NodeDiagnostic`]。
 pub fn generate_post_wgsl(
     effect: &PostNodeEffect,
     _options: &WgslOptions,
@@ -752,8 +749,8 @@ pub fn generate_post_wgsl(
     })
 }
 
-/// Conditional WG-syntax helper library, emitted before material and post
-/// stages when their nodes are referenced.
+/// 按需生成的 WG 语法辅助函数库，材质与后处理阶段引用到相应节点时
+/// 在其之前发射。
 pub(crate) fn push_wgsl_library_common(source: &mut String, needs: &Needs) {
     if needs.any_lighting() {
         source.push_str("fn scenekit_light_lambert(base_color: vec3<f32>, n: vec3<f32>, world_position: vec3<f32>) -> vec3<f32> {\n");
@@ -827,7 +824,7 @@ fn push_wgsl_library(source: &mut String, needs: &Needs) {
     push_wgsl_library_common(source, needs);
 }
 
-/// Material WGSL header: uniforms, bindings, and the conditional library.
+/// 材质 WGSL 头部：uniform、绑定以及按需的库。
 fn push_material_wgsl_header(source: &mut String, material: &NodeMaterial, needs: &Needs) {
     source.push_str("// scenekit v1.6 node material — generated by scenekit-nodes\n");
     source.push_str(&format!("// material: {}\n\n", material.name()));
@@ -850,7 +847,7 @@ fn push_material_wgsl_header(source: &mut String, material: &NodeMaterial, needs
     source.push('\n');
 }
 
-/// Material WGSL vertex stage.
+/// 材质 WGSL 顶点阶段。
 fn push_material_wgsl_vertex(
     source: &mut String,
     entry: &'static str,
@@ -880,7 +877,7 @@ fn push_material_wgsl_vertex(
     source.push_str("    out.local = displaced;\n    return out;\n}\n\n");
 }
 
-/// Material WGSL fragment stage.
+/// 材质 WGSL 片元阶段。
 fn push_material_wgsl_fragment(
     source: &mut String,
     entry: &'static str,
@@ -900,8 +897,7 @@ fn push_material_wgsl_fragment(
     source.push_str("\n) -> @location(0) vec4<f32> {\n");
     source.push_str(statements);
     match color_kind {
-        // A vec3 lighting/fog result carries no alpha; the explicit port
-        // text fills it.
+        // vec3 的光照/雾结果不含 alpha；由显式的端口文本补上。
         NodeValueKind::Vec3 => {
             source.push_str(&format!(
                 "    var final_color = vec4<f32>({color}, {alpha});\n",
@@ -920,7 +916,7 @@ fn push_material_wgsl_fragment(
     source.push_str("    return final_color;\n}\n");
 }
 
-/// Post WGSL header: bindings and the conditional library.
+/// 后处理 WGSL 头部：绑定以及按需的库。
 fn push_post_wgsl_header(source: &mut String, effect: &PostNodeEffect, needs: &Needs) {
     source.push_str("// scenekit v1.6 post node effect — generated by scenekit-nodes\n");
     source.push_str(&format!("// effect: {}\n\n", effect.name()));
@@ -935,7 +931,7 @@ fn push_post_wgsl_header(source: &mut String, effect: &PostNodeEffect, needs: &N
     source.push('\n');
 }
 
-/// Post WGSL full-screen triangle vertex stage.
+/// 后处理 WGSL 全屏三角形顶点阶段。
 fn push_post_wgsl_vertex(source: &mut String) {
     source
         .push_str("@vertex\nfn vs_main(@builtin(vertex_index) vertex_index: u32) -> VertexOut {\n");

@@ -7,47 +7,46 @@ use crate::layout::{Rect, UiScale};
 use crate::panel::{DockKind, PanelStack, panel_placement};
 use crate::stats::RendererStats;
 
-/// Bounded rectangles one [`OverlayFrame`] may retain.
+/// 单个 [`OverlayFrame`] 可保留的矩形上限。
 pub const MAX_OVERLAY_RECTS: usize = 256;
 
-/// Bounded text commands one [`OverlayFrame`] may retain.
+/// 单个 [`OverlayFrame`] 可保留的文本命令上限。
 pub const MAX_OVERLAY_TEXTS: usize = 64;
 
-/// Standard fade for panel backdrops, carried as an alpha byte hosts convert
-/// into their own blend pipeline so CPU and GPU paths agree byte-for-byte.
+/// 面板背景的通用淡化，以 alpha 字节承载，由宿主转换进各自的混合管线，
+/// 使 CPU 与 GPU 路径逐字节一致。
 pub const PANEL_BACKDROP_ALPHA: u8 = 200;
 
-/// Accent alpha for the stats banner background.
+/// 统计横幅背景的强调 alpha 值。
 pub const STATS_BACKDROP_ALPHA: u8 = 120;
 
-/// One filled rectangle command.
+/// 一条填充矩形命令。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UiRect {
     pub rect: Rect,
-    /// sRGB8 + alpha fill color.
+    /// sRGB8 + alpha 填充颜色。
     pub fill: [u8; 4],
 }
 
-/// One positioned text command.
+/// 一条定位文本命令。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UiText {
-    /// Bottom-left anchor of the glyph block.
+    /// 字形块的左下角锚点。
     pub at: Vec2,
     pub text: String,
-    /// sRGB8 + alpha glyph color.
+    /// sRGB8 + alpha 字形颜色。
     pub color: [u8; 4],
-    /// Requested text size in pixels.
+    /// 请求的文本大小（像素）。
     pub size_px: f32,
 }
 
-/// Per-frame overlay draw list.
+/// 每帧的叠加层绘制列表。
 ///
-/// Capacity-bounded: pushes past the caps are dropped instead of growing the
-/// allocation, guaranteeing a pathological host can never inflate a frame's
-/// overlay beyond a fixed, predictable cost. All coordinates are physical
-/// pixels unless the host scales [`UiScale`] beforehand.
+/// 容量有界：超过上限的压入会被丢弃而非增大分配，
+/// 从而保证再病态的宿主也不会把一帧的叠加层撑到超过固定且可预测的开销。
+/// 除非宿主事先用 [`UiScale`] 缩放，否则所有坐标都是物理像素。
 #[derive(Clone, Debug, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct OverlayFrame {
@@ -56,12 +55,12 @@ pub struct OverlayFrame {
 }
 
 impl OverlayFrame {
-    /// Empty frame.
+    /// 空帧。
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Push a filled rectangle; the frame drops it past the cap.
+    /// 压入一个填充矩形；超过上限时该帧会丢弃它。
     pub fn push_rect(&mut self, rect: Rect, fill: [u8; 4]) -> bool {
         if self.rects.len() >= MAX_OVERLAY_RECTS {
             return false;
@@ -70,7 +69,7 @@ impl OverlayFrame {
         true
     }
 
-    /// Push a positioned string; the frame drops it past the cap.
+    /// 压入一段定位文本；超过上限时该帧会丢弃它。
     pub fn push_text(&mut self, at: Vec2, text: String, color: [u8; 4], size_px: f32) -> bool {
         if self.texts.len() >= MAX_OVERLAY_TEXTS {
             return false;
@@ -84,34 +83,33 @@ impl OverlayFrame {
         true
     }
 
-    /// Push the backdrop of one visible panel from a pre-solved thickness.
+    /// 依据已求解的厚度，压入一个可见面板的背景。
     pub fn push_panel_backdrop(&mut self, panel: Rect) -> bool {
         self.push_rect(panel, [24, 24, 28, PANEL_BACKDROP_ALPHA])
     }
 
-    /// Current rectangle commands in recording order.
+    /// 按记录顺序返回当前的矩形命令。
     pub fn rects(&self) -> &[UiRect] {
         &self.rects
     }
 
-    /// Current text commands in recording order.
+    /// 按记录顺序返回当前的文本命令。
     pub fn texts(&self) -> &[UiText] {
         &self.texts
     }
 
-    /// Consume the frame into filtered lists for a single renderer draw.
+    /// 消费该帧，得到供一次渲染器绘制使用的过滤后列表。
     pub fn into_parts(self) -> (Vec<UiRect>, Vec<UiText>) {
         (self.rects, self.texts)
     }
 }
 
-/// Compose the standard editor overlay for one frame.
+/// 为一帧合成标准编辑器叠加层。
 ///
-/// Deterministic op order: visible docked-panel backdrops (in registration
-/// order from [`PanelStack`]), then the dock stripe outlines, then the stats
-/// banner text when `stats` is supplied. This is the command list an egui,
-/// winit, or HTML host replays; the pure solve keeps desktop, mobile, and
-/// web pixels in lockstep.
+/// 确定性的操作顺序：先可见停靠面板的背景（按 [`PanelStack`] 的注册顺序），
+/// 再各停靠条带的轮廓，最后当提供了 `stats` 时输出统计横幅文本。
+/// 这就是 egui、winit 或 HTML 宿主所重放的命令列表；纯函数求解让桌面、移动
+/// 和 Web 的像素保持同步。
 pub fn compose_panel_overlay(
     viewport: Vec2,
     stack: &PanelStack,

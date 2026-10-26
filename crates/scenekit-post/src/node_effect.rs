@@ -1,25 +1,23 @@
-//! Full-screen node effect programs (scenekit v1.6.0), behind the `nodes`
-//! feature.
+//! `nodes` 功能标志之后的全屏节点效果程序（scenekit v1.6.0）。
 //!
-//! A [`NodeEffectProgram`] owns one generated WGSL module produced by a
-//! `scenekit-nodes` post graph and executes it against the scenekit post-pass
-//! contract: group 0 binding 0 is the source texture, binding 1 the linear
-//! sampler, and binding 2 the `[f32; 8]` parameter block whose slots align
-//! with [`scenekit_nodes::slots`].
+//! [`NodeEffectProgram`] 拥有一个由 `scenekit-nodes` 后处理图生成的 WGSL
+//! 模块，并按 scenekit 后处理通道的约定执行它：group 0 的 binding 0 是源纹理，
+//! binding 1 是线性采样器，binding 2 是 `[f32; 8]` 参数块，其槽位与
+//! [`scenekit_nodes::slots`] 对齐。
 
 use scenekit_nodes::{PostNodeEffect, WgslOptions, generate_post_wgsl};
 
-/// Uniform block declared by generated post node modules (`PostParams`).
+/// 生成的后处理节点模块所声明的 uniform 块（`PostParams`）。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct NodePostUniform {
     values: [f32; 8],
 }
 
-/// Executor for one validated post node effect.
+/// 单个已验证后处理节点效果的执行器。
 ///
-/// The program lazily builds its pipeline per target color format and reuses
-/// the sampler, bind-group layout, and uniform buffer across frames.
+/// 程序按目标颜色格式惰性构建管线，并在各帧之间复用采样器、绑定组布局和
+/// uniform 缓冲。
 #[derive(Debug)]
 pub struct NodeEffectProgram {
     label: Option<String>,
@@ -31,10 +29,9 @@ pub struct NodeEffectProgram {
 }
 
 impl NodeEffectProgram {
-    /// Creates a program from raw WGSL with an optional debug label.
+    /// 由原始 WGSL 创建程序，可带有可选的调试标签。
     ///
-    /// Use [`NodeEffectProgram::from_effect`] for scenekit-nodes generated
-    /// modules.
+    /// scenekit-nodes 生成的模块请使用 [`NodeEffectProgram::from_effect`]。
     #[inline]
     pub fn with_source(name: impl Into<String>, wgsl_source: impl Into<String>) -> Self {
         Self {
@@ -47,11 +44,10 @@ impl NodeEffectProgram {
         }
     }
 
-    /// Creates and generates the WGSL module for one validated effect.
+    /// 为单个已验证效果创建并生成 WGSL 模块。
     ///
-    /// # Errors
-    /// Returns the first [`scenekit_nodes::NodeDiagnostic`] produced by graph
-    /// resolution.
+    /// # 错误
+    /// 返回图解析产生的第一条 [`scenekit_nodes::NodeDiagnostic`]。
     pub fn from_effect(effect: &PostNodeEffect) -> Result<Self, scenekit_nodes::NodeDiagnostic> {
         let program = generate_post_wgsl(effect, &WgslOptions::default())?;
         let label = program.label().map(str::to_owned);
@@ -65,13 +61,13 @@ impl NodeEffectProgram {
         })
     }
 
-    /// Returns the program label.
+    /// 返回程序标签。
     #[inline]
     pub fn label(&self) -> Option<&str> {
         self.label.as_deref()
     }
 
-    /// Returns the WGSL module backing the program.
+    /// 返回程序背后的 WGSL 模块。
     #[inline]
     pub fn source(&self) -> &str {
         &self.wgsl_source
@@ -132,7 +128,7 @@ impl NodeEffectProgram {
         }
     }
 
-    /// Returns the pipeline for one target format, generating it on first use.
+    /// 返回某个目标格式的管线，首次使用时生成。
     fn pipeline(
         &mut self,
         device: &wgpu::Device,
@@ -186,15 +182,15 @@ impl NodeEffectProgram {
         &self.pipelines[index].1
     }
 
-    /// Returns the lazily built bind-group layout.
+    /// 返回惰性构建的绑定组布局。
     fn bind_group_layout(&self) -> &wgpu::BindGroupLayout {
         self.bind_group_layout.as_ref().unwrap()
     }
 
-    /// Renders the node effect from `source` into `destination`.
+    /// 将节点效果从 `source` 渲染到 `destination`。
     ///
-    /// `params` fills the `[f32; 8]` post parameter block; slots follow the
-    /// bundled preset conventions documented in [`scenekit_nodes::slots`].
+    /// `params` 填充 `[f32; 8]` 后处理参数块；槽位遵循 [`scenekit_nodes::slots`]
+    /// 中记录的内置预设约定。
     #[allow(clippy::too_many_arguments)]
     pub fn run(
         &mut self,
@@ -269,7 +265,7 @@ mod tests {
 
     #[test]
     fn from_effect_rejects_stage_incompatible_nodes() {
-        // Uniforms do not exist in the post stage.
+        // uniform 在后处理阶段并不存在。
         let mut graph = ShaderGraph::new();
         let time = graph.push(ShaderNodeKind::Uniform(UniformInput::Time));
         graph.add_fragment_output(time, None);

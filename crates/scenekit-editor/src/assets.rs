@@ -3,25 +3,25 @@ use std::vec::Vec;
 
 use scenekit_loader::AssetLoadStatus;
 
-/// Upper bound of rows a browser model retains.
+/// 浏览器模型保留的行数上限。
 pub const BROWSER_ROW_LIMIT: usize = 256;
 
-/// Truncation length for browser labels (paths can be long).
+/// 浏览器标签的截断长度（路径可能很长）。
 pub const BROWSER_LABEL_CAP: usize = 64;
 
-/// Coarse status class a host paints a badge from.
+/// 宿主据此绘制徽标的粗粒度状态类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum AssetStatusClass {
-    /// Queued, not started.
+    /// 已排队，尚未开始。
     Pending,
-    /// Loading with a `0..=1` progress ratio.
+    /// 加载中，带有 `0..=1` 的进度比。
     Loading,
-    /// Fully resident.
+    /// 完全驻留。
     Loaded,
-    /// Explicitly cancelled by the host.
+    /// 被宿主显式取消。
     Cancelled,
-    /// failed with a diagnostic.
+    /// 失败，并附带诊断信息。
     Failed,
 }
 
@@ -37,23 +37,23 @@ impl From<&AssetLoadStatus> for AssetStatusClass {
     }
 }
 
-/// One flattened browser row over the loader's statuses.
+/// 基于加载器状态展平后的一行浏览器记录。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AssetBrowserRow {
-    /// Display label: end of the request path (truncated to cap).
+    /// 显示标签：请求路径的末端（截断到上限）。
     pub label: String,
-    /// Coarse status class.
+    /// 粗粒度状态类别。
     pub status: AssetStatusClass,
-    /// Progress ratio for loading rows (`0..=1`, `1.0` otherwise).
+    /// 加载行的进度比（`0..=1`，否则为 `1.0`）。
     pub progress: f32,
 }
 
 impl AssetBrowserRow {
-    /// Build a row from a request label plus the loader's current status.
+    /// 由请求标签与加载器的当前状态构建一行。
     ///
-    /// Labels truncate at [`BROWSER_LABEL_CAP`] and progress clamps into
-    /// `[0, 1]`, so a hostile loader report cannot break the panel.
+    /// 标签在 [`BROWSER_LABEL_CAP`] 处截断，进度钳到 `[0, 1]`，
+    /// 因此再恶劣的加载器报告也无法破坏面板。
     pub fn new(label: impl Into<String>, status: &AssetLoadStatus) -> Self {
         let label: String = label.into();
         let label = if label.chars().count() > BROWSER_LABEL_CAP {
@@ -63,7 +63,7 @@ impl AssetBrowserRow {
         };
         let progress = match status {
             AssetLoadStatus::Loading { progress } => progress.clamp(0.0, 1.0),
-            // Failed rows report progress zero so retry bars start clean.
+            // 失败行的进度报为零，使重试进度条从头开始。
             AssetLoadStatus::Failed(_) => 0.0,
             _ => 1.0,
         };
@@ -75,11 +75,10 @@ impl AssetBrowserRow {
     }
 }
 
-/// The asset browser model: rows plus active filter state.
+/// 资源浏览器模型：各行加上当前的过滤状态。
 ///
-/// Rows are host-fed from the loader watch set (the loader intentionally has
-/// no global registry — hosts already track their own requests). Filtering
-/// is a plain, allocation-light substring + status predicate.
+/// 行由宿主从加载器的监视集合喂入（加载器有意不设全局登记表——宿主本就
+/// 跟踪自己的请求）。过滤是简单的、少分配的「子串 + 状态」谓词。
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AssetBrowserModel {
@@ -89,12 +88,12 @@ pub struct AssetBrowserModel {
 }
 
 impl AssetBrowserModel {
-    /// Empty browser.
+    /// 空浏览器。
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Push one row; drops the row silently past the cap.
+    /// 压入一行；超过上限时静默丢弃该行。
     pub fn push_row(&mut self, label: impl Into<String>, status: &AssetLoadStatus) -> bool {
         if self.rows.len() >= BROWSER_ROW_LIMIT {
             return false;
@@ -103,7 +102,7 @@ impl AssetBrowserModel {
         true
     }
 
-    /// Replace the whole row set (per-frame sync), respecting the cap.
+    /// 替换整个行集合（每帧同步），遵守上限。
     pub fn sync(&mut self, rows: Vec<(String, AssetLoadStatus)>) {
         self.rows.clear();
         for (label, status) in rows {
@@ -113,32 +112,32 @@ impl AssetBrowserModel {
         }
     }
 
-    /// All retained rows, unfiltered.
+    /// 所有保留的行，未经过滤。
     pub fn rows(&self) -> &[AssetBrowserRow] {
         &self.rows
     }
 
-    /// Active substring filter (empty means show-all).
+    /// 当前的子串过滤器（为空表示全部显示）。
     pub fn filter(&self) -> &str {
         &self.filter
     }
 
-    /// Set the case-insensitive substring filter.
+    /// 设置不区分大小写的子串过滤器。
     pub fn set_filter(&mut self, filter: impl Into<String>) {
         self.filter = filter.into();
     }
 
-    /// Active status filter, if any.
+    /// 当前的状态过滤器，若有。
     pub fn status_filter(&self) -> Option<AssetStatusClass> {
         self.status_filter
     }
 
-    /// Filter by status class.
+    /// 按状态类别过滤。
     pub fn set_status_filter(&mut self, status: Option<AssetStatusClass>) {
         self.status_filter = status;
     }
 
-    /// Rows matching the current filters, in retention order.
+    /// 匹配当前过滤条件的行，按保留顺序返回。
     pub fn visible(&self) -> impl Iterator<Item = &AssetBrowserRow> {
         let filter = self.filter.trim().to_lowercase();
         let status = self.status_filter;
@@ -149,7 +148,7 @@ impl AssetBrowserModel {
         })
     }
 
-    /// Count rows in one status class.
+    /// 统计某一状态类别的行数。
     pub fn count_by(&self, class: AssetStatusClass) -> usize {
         self.rows.iter().filter(|row| row.status == class).count()
     }

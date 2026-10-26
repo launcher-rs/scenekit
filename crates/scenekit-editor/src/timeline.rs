@@ -1,25 +1,25 @@
 use scenekit_animato::{LoopAdvance, LoopMode};
 
-/// Frame grid the scrub bar snaps to.
+/// 拖拽条所吸附的帧网格。
 pub const TIMELINE_SNAP_FPS: f32 = 60.0;
 
-/// Minimum playback rate multiplier.
+/// 最小播放倍率。
 pub const TIMELINE_RATE_MIN: f32 = 0.05;
-/// Maximum playback rate multiplier.
+/// 最大播放倍率。
 pub const TIMELINE_RATE_MAX: f32 = 8.0;
 
-/// One solver tick result, mirroring the animato [`LoopAdvance`] fields.
+/// 一次求解器 tick 的结果，对应 animato 的 [`LoopAdvance`] 各字段。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TimelineFrame {
-    /// Local time in `[0, duration]`.
+    /// 局部时间，范围 `[0, duration]`。
     pub time: f32,
-    /// Iteration counter after the tick.
+    /// tick 之后的迭代计数。
     pub iteration: u32,
-    /// Whether a loop wrap happened this tick.
+    /// 本次 tick 是否发生了循环回绕。
     pub wrapped: bool,
-    /// Whether the play direction flipped this tick (ping-pong turn).
+    /// 本次 tick 播放方向是否翻转（乒乓折返）。
     pub flipped: bool,
-    /// Whether playback finished (Once exhausted or max iterations).
+    /// 播放是否已结束（Once 耗尽或达到最大迭代）。
     pub finished: bool,
 }
 
@@ -35,22 +35,21 @@ impl From<LoopAdvance> for TimelineFrame {
     }
 }
 
-/// CPU timeline preview state for one clip.
+/// 单个片段的 CPU 时间轴预览状态。
 ///
-/// Playback delegates to animato's `LoopMode::advance` — the same exact
-/// solver runtime actions run — so an editor preview cannot disagree with
-/// game behavior. Scrubbing snaps to the [`TIMELINE_SNAP_FPS`] frame grid so
-/// keyframe rows line up with rendered frames.
+/// 播放委托给 animato 的 `LoopMode::advance`——运行的是完全相同的求解器运行时
+/// 动作——因此编辑器预览不会与游戏行为相悖。拖拽会吸附到 [`TIMELINE_SNAP_FPS`]
+/// 帧网格，从而使关键帧行与渲染帧对齐。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TimelinePreview {
-    /// Clip duration in seconds.
+    /// 片段时长（秒）。
     pub duration: f32,
-    /// Playback rate multiplier (`rate > 0`).
+    /// 播放倍率（`rate > 0`）。
     pub rate: f32,
-    /// Whether advance moves the playhead.
+    /// advance 是否会移动播放头。
     pub playing: bool,
-    /// Loop wrapping behavior.
+    /// 循环回绕行为。
     pub loop_mode: LoopMode,
     time: f32,
     iteration: u32,
@@ -58,7 +57,7 @@ pub struct TimelinePreview {
 }
 
 impl TimelinePreview {
-    /// Preview over `duration` seconds, paused, repeating, at rate one.
+    /// 对 `duration` 秒的预览，暂停、重复、倍率为一。
     pub fn new(duration: f32) -> Self {
         Self {
             duration: duration.max(0.0),
@@ -71,25 +70,25 @@ impl TimelinePreview {
         }
     }
 
-    /// Current playhead (seconds).
+    /// 当前播放头（秒）。
     pub fn time(&self) -> f32 {
         self.time
     }
 
-    /// Current iteration counter.
+    /// 当前迭代计数。
     pub fn iteration(&self) -> u32 {
         self.iteration
     }
 
-    /// Current play direction (`true` = forward).
+    /// 当前播放方向（`true` = 正向）。
     pub fn forward(&self) -> bool {
         self.forward
     }
 
-    /// Advance by wall-clock `delta_seconds`, scaled by the rate.
+    /// 按墙上时间 `delta_seconds` 前进，并乘以播放倍率。
     ///
-    /// Paused previews return the current playhead unchanged; finished clips
-    /// stay pinned and report `finished` every tick a host asks.
+    /// 暂停的预览原样返回当前播放头；已结束的片段保持固定，并在宿主每次询问时
+    /// 报告 `finished`。
     pub fn advance(&mut self, delta_seconds: f32) -> TimelineFrame {
         if !self.playing || self.duration <= 0.0 {
             return TimelineFrame {
@@ -117,7 +116,7 @@ impl TimelinePreview {
         TimelineFrame::from(advance)
     }
 
-    /// Scrub the playhead, snapping to the frame grid.
+    /// 拖拽播放头，吸附到帧网格。
     pub fn scrub(&mut self, time_seconds: f32) -> TimelineFrame {
         let snapped = (time_seconds * TIMELINE_SNAP_FPS).round() / TIMELINE_SNAP_FPS;
         self.time = snapped.clamp(0.0, self.duration);
@@ -130,24 +129,24 @@ impl TimelinePreview {
         }
     }
 
-    /// Toggle playback, returning the new playing state.
+    /// 切换播放，返回新的播放状态。
     pub fn toggle_play(&mut self) -> bool {
         self.playing = !self.playing;
         self.playing
     }
 
-    /// Set the rate, clamped into `[MIN, MAX]`.
+    /// 设置倍率，钳制到 `[MIN, MAX]`。
     pub fn set_rate(&mut self, rate: f32) {
         self.rate = rate.clamp(TIMELINE_RATE_MIN, TIMELINE_RATE_MAX);
     }
 
-    /// Replace the clip duration (playhead clamps into the new span).
+    /// 替换片段时长（播放头钳制到新的跨度内）。
     pub fn set_duration(&mut self, duration: f32) {
         self.duration = duration.max(0.0);
         self.time = self.time.clamp(0.0, self.duration);
     }
 
-    /// Replace loop behavior (iteration/time state is preserved).
+    /// 替换循环行为（迭代/时间状态得以保留）。
     pub fn set_loop_mode(&mut self, mode: LoopMode) {
         self.loop_mode = mode;
     }

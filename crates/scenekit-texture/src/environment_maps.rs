@@ -1,11 +1,10 @@
-//! Environment sampling utilities (scenekit v1.8.0 "Terrain, Sky, And Water").
+//! 环境采样工具（scenekit v1.8.0 "Terrain, Sky, And Water"）。
 //!
-//! [`EquirectSampler`] reads equirectangular (lat-long) panorama pixels on
-//! the CPU with the same row/column convention as
-//! `scenekit_sky::bake::bake_equirectangular`: row 0 is the zenith pole,
-//! longitude grows from `+x` toward `+z`. [`height_to_normal_map`] derives a
-//! tangent-space normal field from a height function, matching the CPU
-//! normals that `scenekit_terrain::Heightmap::normal_at` produces.
+//! [`EquirectSampler`] 在 CPU 上以与
+//! `scenekit_sky::bake::bake_equirectangular` 相同的行/列约定读取等距柱状
+//! （经纬度）全景像素：第 0 行是顶点极点，经度从 `+x` 朝 `+z` 增长。
+//! [`height_to_normal_map`] 从高度函数导出切线空间法线场，与
+//! `scenekit_terrain::Heightmap::normal_at` 生成的 CPU 法线一致。
 
 use alloc::vec::Vec;
 
@@ -15,11 +14,11 @@ use scenekit_math::float::{acos, atan2, sqrt};
 
 use crate::{Texture2D, TextureFormat};
 
-/// GPU-free bilinear reader for row-major equirectangular pixels.
+/// 无 GPU 的双线性行主序等距柱状像素读取器。
 ///
-/// Pixels are `RGBA` floats in row-major order with row 0 at the zenith
-/// pole (`v = 0`), matching `scenekit_sky::bake_equirectangular` and
-/// `scenekit_light::LightProbe::from_equirectangular_samples`.
+/// 像素为行主序的 `RGBA` 浮点，第 0 行位于顶点极点（`v = 0`），与
+/// `scenekit_sky::bake_equirectangular` 和
+/// `scenekit_light::LightProbe::from_equirectangular_samples` 一致。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct EquirectSampler {
@@ -30,11 +29,11 @@ pub struct EquirectSampler {
 }
 
 impl EquirectSampler {
-    /// Wraps panorama pixels; requires at least `2x2` texels.
+    /// 包装全景像素；至少需要 `2x2` 纹素。
     ///
-    /// # Errors
-    /// Returns a `ValidationError` when the sample count does not match
-    /// `width * height` or the grid is degenerate.
+    /// # 错误
+    /// 当样本数量与 `width * height` 不匹配，或网格退化时，返回
+    /// `ValidationError`。
     pub fn new(
         width: u32,
         height: u32,
@@ -57,36 +56,35 @@ impl EquirectSampler {
         })
     }
 
-    /// Panorama width in texels.
+    /// 全景宽度（纹素）。
     #[inline]
     #[must_use]
     pub const fn width(&self) -> u32 {
         self.width
     }
 
-    /// Panorama height in texels.
+    /// 全景高度（纹素）。
     #[inline]
     #[must_use]
     pub const fn height(&self) -> u32 {
         self.height
     }
 
-    /// Bake intensity multiplier.
+    /// 烘焙强度乘数。
     #[inline]
     #[must_use]
     pub const fn intensity(&self) -> f32 {
         self.intensity
     }
 
-    /// The wrapped panorama pixels.
+    /// 被包装的全景像素。
     #[inline]
     #[must_use]
     pub fn pixels(&self) -> &[[f32; 4]] {
         &self.pixels
     }
 
-    /// Bilinear RGBA sample at panorama coordinates with `u` wrapping around
-    /// the seam and `v` clamped to the poles.
+    /// 在 panorama 坐标处做双线性 RGBA 采样，`u` 沿接缝回绕，`v` 钳位到两极。
     #[inline]
     #[must_use]
     pub fn sample(&self, u: f32, v: f32) -> [f32; 4] {
@@ -124,8 +122,8 @@ impl EquirectSampler {
         out
     }
 
-    /// Samples the panorama along a normalized direction using the
-    /// lat-long convention of the bakers (`v = 0` zenith, `atan2(z, x)`).
+    /// 沿归一化方向采样全景，使用烘焙器相同的经纬度约定（`v = 0` 顶点，
+    /// `atan2(z, x)`）。
     #[must_use]
     pub fn sample_direction(&self, direction: Vec3) -> [f32; 4] {
         let length_squared = direction.length_squared();
@@ -148,8 +146,8 @@ impl EquirectSampler {
         self.sample(u, v)
     }
 
-    /// Flattens the panorama into an `Rgba8Unorm` [`Texture2D`] suitable for
-    /// GPU upload; channel values clamp into `0..=1`.
+    /// 将全景展平为适合 GPU 上传的 `Rgba8Unorm` [`Texture2D`]；通道值钳入
+    /// `0..=1`。
     #[must_use]
     pub fn to_texture_2d(&self) -> Texture2D {
         let mut data = Vec::with_capacity(self.pixels.len() * 4);
@@ -163,14 +161,11 @@ impl EquirectSampler {
     }
 }
 
-/// Derives unit tangent-space normals from a height field with central
-/// differences.
+/// 用中心差分从高度场导出单位切线空间法线。
 ///
-/// `sample(x, y)` reads the height at integer lattice coordinates; out of
-/// range probes are the caller's business, adjacent reads stay inside the
-/// grid. `spacing` is the world distance between texels and `strength`
-/// scales the horizontal slope before the surface normal is re-normalized
-/// (the scenekit convention: `n = normalize(-dh/dx, 1, -dh/dz)`).
+/// `sample(x, y)` 在整数格点坐标处读取高度；越界探测是调用者的责任，相邻
+/// 读取保持在网格内。`spacing` 是纹素之间的世界距离，`strength` 在重新归一化
+/// 表面法线之前缩放水平斜率（scenekit 约定：`n = normalize(-dh/dx, 1, -dh/dz)`）。
 #[must_use]
 pub fn height_to_normal_map(
     width: u32,

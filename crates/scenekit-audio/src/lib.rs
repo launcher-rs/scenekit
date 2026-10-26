@@ -1,16 +1,14 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! CPU-side audio systems for scenekit.
+//! scenekit 的 CPU 侧音频系统。
 //!
-//! This crate is the `v1.9.0` audio bridge: a spatialized listener, 3D
-//! sources with playback state machines, deterministic distance
-//! attenuation and equal-power panning with directional cones, Doppler
-//! frequency shifts, streaming-buffer bookkeeping, and PCM analysis for
-//! reactive visuals. It is **GPU- and driver-free** — actual audio
-//! backends (WebAudio `AudioContext` on wasm, OpenAL/CoreAudio natively)
-//! consume these per-frame voice decisions.
+//! 本 crate 是 `v1.9.0` 的音频桥接层：空间化听者、带播放状态机的 3D 声源、
+//! 确定的距离衰减与带方向锥的等功率声像、多普勒频移、流式缓冲区的记账，
+//! 以及用于反应式视觉的 PCM 分析。它**不含 GPU 与驱动代码** —— 真正的
+//! 音频后端（wasm 上的 WebAudio `AudioContext`，原生的 OpenAL/CoreAudio）
+//! 消费这些逐帧的语音决策。
 //!
-//! # Quick start
+//! # 快速开始
 //!
 //! ```rust
 //! use scenekit_audio::{AudioListener, AudioSource, PlaybackState, compute_spatial_gain};
@@ -26,12 +24,12 @@
 //! assert_eq!(source.state, PlaybackState::Stopped);
 //! ```
 //!
-//! # House rules
+//! # 内部约定
 //!
-//! * Simulation is deterministic CPU state; every gain decision is a pure
-//!   function of `(listener, source)` per frame.
-//! * Validation is total: sources never report `Playing` after `stop()`,
-//!   and streaming buffers count underruns instead of lying about latency.
+//! * 模拟是确定性的 CPU 状态：每个增益决策都是 `(listener, source)` 的
+//!   逐帧纯函数。
+//! * 校验是完备的：声源在 `stop()` 之后绝不会上报 `Playing`，而流式缓冲区
+//!   会记录 underrun 次数，而不是在延迟上撒谎。
 
 extern crate alloc;
 
@@ -56,5 +54,5 @@ pub use stream::{
     AudioStreamPlan, STREAM_MAX_CHUNKS, STREAM_UNDERRUN_CAPACITY, StreamFormat, StreamState,
 };
 
-/// Crate version reported for audio tooling.
+/// 音频工具链上报的 crate 版本。
 pub const AUDIO_VERSION: &str = "1.10.0";

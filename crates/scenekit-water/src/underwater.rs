@@ -1,23 +1,22 @@
-//! Underwater view tinting: per-meter absorption, murk fog, and depth
-//! falloff for cameras below the water plane.
+//! 水下视图色调：水面以下相机的逐米吸收、浑浊雾与深度衰减。
 
 use scenekit_core::Color;
 use scenekit_math::float::exp;
 
-/// Underwater visual state.
+/// 水下视觉状态。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UnderwaterView {
-    /// Absorption rates (per meter) for red/green/blue light.
+    /// 红/绿/蓝光的吸收率（每米）。
     pub absorption: [f32; 3],
-    /// Target murk/fog color (already linear light).
+    /// 目标浑浊/雾颜色（已为线性光照）。
     pub murk_color: Color,
-    /// Murk fog density (1/m) shaped by view distance.
+    /// 由视距塑造的浑浊雾密度（1/m）。
     pub murk_density: f32,
 }
 
 impl UnderwaterView {
-    /// Clear swimmable water (blue-green, low murk).
+    /// 清澈的可游泳水体（蓝绿、低浑浊）。
     #[inline]
     #[must_use]
     pub const fn clear_pool() -> Self {
@@ -28,7 +27,7 @@ impl UnderwaterView {
         }
     }
 
-    /// Murky lake or river water.
+    /// 浑浊的湖泊或河流水体。
     #[inline]
     #[must_use]
     pub const fn murky_river() -> Self {
@@ -39,7 +38,7 @@ impl UnderwaterView {
         }
     }
 
-    /// Returns the view with custom murk density `0..=1.5`.
+    /// 返回带有自定义浑浊密度 `0..=1.5` 的视图。
     #[inline]
     #[must_use]
     pub fn with_murk(mut self, murk_density: f32) -> Self {
@@ -47,7 +46,7 @@ impl UnderwaterView {
         self
     }
 
-    /// Transmittance over a straight light path `distance` meters.
+    /// 沿 `distance` 米直线光路的透射率。
     #[must_use]
     pub fn transmittance(&self, distance: f32) -> [f32; 3] {
         let span = distance.max(0.0);
@@ -58,12 +57,12 @@ impl UnderwaterView {
         ]
     }
 
-    /// Tints a surface color for a camera `distance` meters away below the
-    /// water line, blending toward murk as `distance` grows.
+    /// 为在水线以下 `distance` 米处的相机给表面颜色上色调，随
+    /// `distance` 增大向浑浊混合。
     #[must_use]
     pub fn view_tint(&self, surface_color: Color, distance: f32) -> [f32; 3] {
         let transmittance = self.transmittance(distance);
-        // Murk halls in with distance fraction.
+        // 浑浊按距离占比混入。
         let murk = 1.0 - exp(-self.murk_density * distance.max(0.0));
         let color = surface_color.to_array();
         let mut result = [0.0_f32; 3];
@@ -97,7 +96,7 @@ mod tests {
         let distant = view.view_tint(Color::WHITE, 9.0);
         let murk = view.murk_color.to_array();
 
-        // Total drift toward the murk color shrinks with distance.
+        // 向浑浊颜色的总漂移随距离减小。
         let drift_near: f32 = close.iter().zip(murk).map(|(v, m)| (v - m).abs()).sum();
         let drift_far: f32 = distant.iter().zip(murk).map(|(v, m)| (v - m).abs()).sum();
         assert!(
@@ -109,8 +108,8 @@ mod tests {
             "distance mutes the red channel first"
         );
 
-        // The additive murk tint always contributes non-negative channel
-        // energy, so denser murk reads no darker than lighter murk.
+        // 加性浑浊色调总是贡献非负的通道能量，因此更浓的浑浊不会比
+        // 更淡的浑浊显得更暗。
         let murkier = view.with_murk(1.0).view_tint(Color::WHITE, 3.0);
         let clear = view.with_murk(0.05).view_tint(Color::WHITE, 3.0);
         assert!(

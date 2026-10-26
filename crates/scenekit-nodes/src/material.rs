@@ -10,20 +10,17 @@ use scenekit_math::Vec3;
 use crate::graph::{NodeDiagnostic, ShaderGraph};
 use crate::node::{ShaderNodeKind, Stage};
 
-/// Renderer-agnostic node-driven material: a [`ShaderGraph`] plus the live
-/// CPU state feeding [`crate::node::UniformInput`] nodes.
+/// 与渲染器无关的节点驱动材质：[`ShaderGraph`] 加上为
+/// [`crate::node::UniformInput`] 节点供数的实时 CPU 状态。
 ///
-/// The material implements the stable v1 [`Material`] trait, so node
-/// materials integrate with pipeline keys, transparency sorting, and culling
-/// exactly like built-in materials. The pipeline shader family is
-/// [`ShaderKind::Custom`] keyed by the graph identity ([`ShaderGraph::shader_hash`]).
+/// 该材质实现稳定的 v1 [`Material`] trait，因此节点材质在管线键、透明排序与剔除
+/// 上的集成方式与内置材质完全一致。管线的着色器族为 [`ShaderKind::Custom`]，
+/// 以图标识为键（[`ShaderGraph::shader_hash`]）。
 ///
-/// CPU state (base color, emissive, metallic, roughness) feeds the generated
-/// shader live through the renderer's material uniform — editing state does
-/// not recompile the shader. Editing the *graph* changes the shader identity
-/// and requires re-registration.
-///
-/// # Example
+/// CPU 状态（基础色、自发光、金属度、粗糙度）通过渲染器的材质 uniform 实时馈入
+/// 生成的着色器——修改状态不会重新编译着色器。修改*图*本身会改变着色器标识，
+/// 需要重新注册。
+/// # 示例
 /// ```
 /// use scenekit_core::Color;
 /// use scenekit_material::Material as _;
@@ -56,9 +53,8 @@ pub struct NodeMaterial {
 }
 
 impl NodeMaterial {
-    /// Creates a node material from a graph with default live CPU state:
-    /// white base color, zero emissive, metallic `0.0`, roughness `0.5`,
-    /// opaque alpha, front faces, and no texture.
+    /// 由图创建节点材质，使用默认的实时 CPU 状态：白色基础色、零自发光、
+    /// 金属度 `0.0`、粗糙度 `0.5`、不透明 alpha、仅正面、无纹理。
     #[must_use]
     pub fn new(name: impl Into<String>, graph: ShaderGraph) -> Self {
         Self {
@@ -74,50 +70,50 @@ impl NodeMaterial {
         }
     }
 
-    /// Sets the material name.
+    /// 设置材质名称。
     #[must_use]
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
     }
 
-    /// Sets the live base color feeding `UniformInput::BaseColor`.
+    /// 设置馈入 `UniformInput::BaseColor` 的实时基础色。
     #[must_use]
     pub fn with_base_color(mut self, color: Color) -> Self {
         self.base_color = color;
         self
     }
 
-    /// Sets the live emissive color feeding `UniformInput::Emissive`.
+    /// 设置馈入 `UniformInput::Emissive` 的实时自发光颜色。
     #[must_use]
     pub fn with_emissive(mut self, emissive: Vec3) -> Self {
         self.emissive = emissive;
         self
     }
 
-    /// Sets the live metallic factor feeding `UniformInput::Metallic`.
+    /// 设置馈入 `UniformInput::Metallic` 的实时金属度。
     #[must_use]
     pub fn with_metallic(mut self, metallic: f32) -> Self {
         self.metallic = metallic.clamp(0.0, 1.0);
         self
     }
 
-    /// Sets the live roughness factor feeding `UniformInput::Roughness`.
+    /// 设置馈入 `UniformInput::Roughness` 的实时粗糙度。
     #[must_use]
     pub fn with_roughness(mut self, roughness: f32) -> Self {
         self.roughness = roughness.clamp(0.0, 1.0);
         self
     }
 
-    /// Sets the alpha mode.
+    /// 设置 alpha 模式。
     #[must_use]
     pub fn with_alpha_mode(mut self, alpha_mode: AlphaMode) -> Self {
         self.alpha_mode = alpha_mode;
         self
     }
 
-    /// Sets the alpha-test cutoff; `None` restores opaque, `Some` selects
-    /// masked alpha with the given cutoff.
+    /// 设置 alpha 测试阈值；`None` 恢复为不透明，`Some` 选择使用给定阈值的
+    /// 遮罩 alpha。
     #[must_use]
     pub fn with_alpha_cutoff(mut self, cutoff: Option<f32>) -> Self {
         self.alpha_mode = match cutoff {
@@ -127,75 +123,75 @@ impl NodeMaterial {
         self
     }
 
-    /// Renders double-sided when `true`.
+    /// 为 `true` 时双面渲染。
     #[must_use]
     pub fn with_double_sided(mut self, double_sided: bool) -> Self {
         self.double_sided = double_sided;
         self
     }
 
-    /// Binds the primary texture slot sampled by `TextureSample` nodes.
+    /// 绑定由 `TextureSample` 节点采样的主纹理槽位。
     #[must_use]
     pub fn with_texture(mut self, texture: Option<TextureId>) -> Self {
         self.texture = texture;
         self
     }
 
-    /// Returns the material name.
+    /// 返回材质名称。
     #[inline]
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// Sets the material name in place.
+    /// 就地设置材质名称。
     #[inline]
     pub fn set_name(&mut self, name: impl Into<String>) {
         self.name = name.into();
     }
 
-    /// Returns the graph.
+    /// 返回图。
     #[inline]
     pub fn graph(&self) -> &ShaderGraph {
         &self.graph
     }
 
-    /// Returns the mutable graph (re-validate after edits).
+    /// 返回可变图（编辑后需重新校验）。
     #[inline]
     pub fn graph_mut(&mut self) -> &mut ShaderGraph {
         &mut self.graph
     }
 
-    /// Returns the live base color.
+    /// 返回实时基础色。
     #[inline]
     pub fn base_color(&self) -> Color {
         self.base_color
     }
 
-    /// Returns the live emissive color.
+    /// 返回实时自发光颜色。
     #[inline]
     pub fn emissive(&self) -> Vec3 {
         self.emissive
     }
 
-    /// Returns the live metallic factor.
+    /// 返回实时金属度。
     #[inline]
     pub fn metallic(&self) -> f32 {
         self.metallic
     }
 
-    /// Returns the live roughness factor.
+    /// 返回实时粗糙度。
     #[inline]
     pub fn roughness(&self) -> f32 {
         self.roughness
     }
 
-    /// Returns the alpha mode.
+    /// 返回 alpha 模式。
     #[inline]
     pub fn alpha_mode(&self) -> AlphaMode {
         self.alpha_mode
     }
 
-    /// Returns the alpha-test cutoff, when masked.
+    /// 返回 alpha 测试阈值（仅在遮罩模式下）。
     #[inline]
     pub fn alpha_cutoff(&self) -> Option<f32> {
         match self.alpha_mode {
@@ -204,19 +200,19 @@ impl NodeMaterial {
         }
     }
 
-    /// Returns whether back-face culling is disabled.
+    /// 返回是否禁用了背面剔除。
     #[inline]
     pub fn double_sided(&self) -> bool {
         self.double_sided
     }
 
-    /// Returns the bound primary texture slot, if any.
+    /// 返回已绑定的主纹理槽位，若存在。
     #[inline]
     pub fn texture(&self) -> Option<TextureId> {
         self.texture
     }
 
-    /// Returns whether the graph samples `TextureSample`.
+    /// 返回图是否对 `TextureSample` 采样。
     pub fn uses_texture(&self) -> bool {
         self.graph.ids().any(|id| {
             self.graph
@@ -225,7 +221,7 @@ impl NodeMaterial {
         })
     }
 
-    /// Returns the material feature flags reported through `pipeline_key`.
+    /// 返回通过 `pipeline_key` 上报的材质特性标志位。
     pub fn feature_bits(&self) -> u64 {
         let mut bits = FEATURE_NODE_GRAPH;
         if self.double_sided {
@@ -237,18 +233,18 @@ impl NodeMaterial {
         bits
     }
 
-    /// Returns the stable graph identity used by the pipeline key.
+    /// 返回管线键使用的稳定图标识。
     #[inline]
     pub fn shader_hash(&self) -> u64 {
         self.graph.shader_hash()
     }
 
-    /// Validates the live subgraph for the material fragment stage.
+    /// 为材质片元阶段校验活动子图。
     pub fn validate(&self) -> Vec<NodeDiagnostic> {
         self.graph.validate(Stage::Fragment)
     }
 
-    /// Replaces the graph; callers should [`NodeMaterial::validate`] after.
+    /// 替换图；调用方随后应执行 [`NodeMaterial::validate`]。
     #[inline]
     pub fn set_graph(&mut self, graph: ShaderGraph) {
         self.graph = graph;

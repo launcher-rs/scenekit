@@ -4,35 +4,33 @@ use scenekit_math::Vec2;
 
 use crate::layout::Rect;
 
-/// Thinnest a visible side/edge panel may be, in pixels.
+/// 可见侧边/边缘面板的最小厚度（像素）。
 pub const PANEL_MIN_THICKNESS: f32 = 180.0;
 
-/// Thickest a visible side/edge panel may be, in pixels.
+/// 可见侧边/边缘面板的最大厚度（像素）。
 pub const PANEL_MAX_THICKNESS: f32 = 480.0;
 
-/// Greatest fraction of the viewport width/height a single dock may consume.
+/// 单个停靠区可占用的视口宽/高最大比例。
 ///
-/// The solver never lets a docked column/row take more than this, leaving the
-/// central viewport interactive even with every panel open.
+/// 求解器绝不让停靠的列/行超出此比例，从而即使所有面板都打开，
+/// 中央视口仍可交互。
 pub const DOCK_MAX_FRACTION: f32 = 0.4;
 
-/// Identifier of an editor panel.
+/// 编辑器面板的标识。
 ///
-/// Panel kinds are enumerations rather than strings so solve results are
-/// deterministic and cheap to compare inside layout logs and tests.
+/// 面板种类采用枚举而非字符串，因此求解结果确定，且在布局日志和测试中比较廉价。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PanelId(pub u16);
 
 impl PanelId {
-    /// First panel id editors may allocate; scenekit reserves none by default.
+    /// 编辑器可分配的第一个面板 id；scenekit 默认不保留任何 id。
     pub const FIRST: Self = Self(0);
 }
 
-/// Panel dock position.
+/// 面板的停靠位置。
 ///
-/// `Floating` carries its own pixel position; docked panels share an edge
-/// solved by [`panel_placement`].
+/// `Floating` 自带像素位置；停靠的面板共享由 [`panel_placement`] 求解的某条边。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum DockKind {
@@ -40,18 +38,18 @@ pub enum DockKind {
     Right,
     Bottom,
     Top,
-    /// Panel floats over the viewport with its own pixel rect.
+    /// 面板浮动在视口之上，拥有自己的像素矩形。
     Floating(Vec2),
 }
 
 impl DockKind {
-    /// `true` for the four edge docks consumed by the space solver.
+    /// 对四个被空间求解器占用的边缘停靠区返回 `true`。
     pub fn is_docked(self) -> bool {
         !matches!(self, DockKind::Floating(_))
     }
 }
 
-/// One panel in an editor shell.
+/// 编辑器外壳中的一个面板。
 #[derive(Clone, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PanelSpec {
@@ -64,8 +62,7 @@ pub struct PanelSpec {
 }
 
 impl PanelSpec {
-    /// Panel docked on `dock` with the current thickness clamped into the
-    /// global min/max band.
+    /// 停靠在 `dock` 上的面板，其当前厚度被钳制到全局的最小/最大值区间内。
     pub fn docked(id: PanelId, title: String, dock: DockKind, thickness: f32) -> Self {
         Self {
             id,
@@ -77,8 +74,7 @@ impl PanelSpec {
         }
     }
 
-    /// Floating panel pinned at `position` with `size` clamped into the band
-    /// along both axes.
+    /// 固定在 `position` 的浮动面板，`size` 在两个轴向上都被钳到该区间内。
     pub fn floating(id: PanelId, title: String, position: Vec2, size: f32) -> Self {
         Self {
             id,
@@ -90,9 +86,8 @@ impl PanelSpec {
         }
     }
 
-    /// Result rect of a docked panel given its computed thickness and the
-    /// viewport size. Pure — callers keep solve results in their own frame
-    /// state so hits confirm with the same numbers layout used.
+    /// 给定计算出的厚度与视口尺寸，返回停靠面板的结果矩形。纯函数——调用方把
+    /// 求解结果保存在自身帧状态中，因此命中判定用的数值与布局所用完全一致。
     pub fn panel_rect(&self, viewport: Vec2, thickness: f32) -> Rect {
         match self.dock {
             DockKind::Left => Rect::new(Vec2::ZERO, Vec2::new(thickness, viewport.y)),
@@ -110,10 +105,10 @@ impl PanelSpec {
     }
 }
 
-/// Geometry allocated to the four edge docks by the first solve pass.
+/// 由第一趟求解分配给四个边缘停靠区的几何。
 ///
-/// Every field is the clamped total thickness of the visible panels docked on
-/// that edge; `viewport_remaining` derives the interactive center window.
+/// 每个字段都是停靠在该边上的可见面板被钳制后的总厚度；`viewport_remaining`
+/// 派生出可交互的中央窗口。
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct DockedLayout {
     pub left: f32,
@@ -123,7 +118,7 @@ pub struct DockedLayout {
 }
 
 impl DockedLayout {
-    /// Center viewport rect not occupied by docked panels.
+    /// 未被停靠面板占用的中央视口矩形。
     pub fn viewport_remaining(&self, viewport: Vec2) -> Rect {
         let min = Vec2::new(self.left, self.top);
         let size = Vec2::new(
@@ -133,7 +128,7 @@ impl DockedLayout {
         Rect::new(min, size)
     }
 
-    /// Panel rect for a docked edge given the solved dock thickness.
+    /// 给定已求解的停靠厚度，返回某条停靠边的面板矩形。
     pub fn edge_rect(&self, viewport: Vec2, dock: DockKind) -> Option<Rect> {
         match dock {
             DockKind::Left if self.left > 0.0 => {
@@ -155,8 +150,7 @@ impl DockedLayout {
     }
 }
 
-/// Result of a visibility/dock mutation, so shells can log deterministic
-/// panel state transitions without diffing specs themselves.
+/// 可见性/停靠变更的结果，使外壳能记录确定性的面板状态转换，而无需自行比对 spec。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PanelEvent {
     Opened,
@@ -164,11 +158,10 @@ pub enum PanelEvent {
     NoChange,
 }
 
-/// Ordered registry of editor panels with solve-ready visibility state.
+/// 有序的面板登记表，带有可直接用于求解的可见性状态。
 ///
-/// Insert order is the tab order for stacked docks; the solver walks it once
-/// per frame, so panel count is bounded by the host application rather than
-/// any internal dynamic allocation beyond the `Vec` itself.
+/// 插入顺序即堆叠停靠区的标签顺序；求解器每帧遍历一次，因此面板数量由宿主
+/// 应用而非 `Vec` 之外的任何内部动态分配来界定上限。
 #[derive(Clone, Debug, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PanelStack {
@@ -176,25 +169,24 @@ pub struct PanelStack {
 }
 
 impl PanelStack {
-    /// Empty stack.
+    /// 空堆栈。
     pub fn new() -> Self {
         Self {
             panels: alloc::vec::Vec::new(),
         }
     }
 
-    /// Number of registered panels.
+    /// 已注册的面板数量。
     pub fn len(&self) -> usize {
         self.panels.len()
     }
 
-    /// Whether no panel is registered.
+    /// 是否尚未注册任何面板。
     pub fn is_empty(&self) -> bool {
         self.panels.is_empty()
     }
 
-    /// Insert (or replace) a panel spec; first insertion wins a slot in the
-    /// dock tab order.
+    /// 插入（或替换）一个面板 spec；首次插入会在停靠标签顺序中占得一个槽位。
     pub fn upsert(&mut self, spec: PanelSpec) -> PanelEvent {
         for slot in self.panels.iter_mut() {
             if slot.id == spec.id {
@@ -206,7 +198,7 @@ impl PanelStack {
         PanelEvent::Opened
     }
 
-    /// Show a panel, creating a default docked spec when absent.
+    /// 显示一个面板，若不存在则创建一个默认的停靠 spec。
     pub fn open(&mut self, id: PanelId, title: String, dock: DockKind) -> PanelEvent {
         if let Some(slot) = self.panels.iter_mut().find(|slot| slot.id == id) {
             if slot.visible {
@@ -222,7 +214,7 @@ impl PanelStack {
         PanelEvent::Opened
     }
 
-    /// Hide a panel.
+    /// 隐藏一个面板。
     pub fn close(&mut self, id: PanelId) -> PanelEvent {
         match self.panels.iter_mut().find(|slot| slot.id == id) {
             Some(slot) if slot.visible => {
@@ -233,7 +225,7 @@ impl PanelStack {
         }
     }
 
-    /// Toggle a panel's visibility, returning whether it ended up visible.
+    /// 切换面板的可见性，返回其最终是否可见。
     pub fn toggle(&mut self, id: PanelId) -> bool {
         if let Some(slot) = self.panels.iter_mut().find(|slot| slot.id == id) {
             slot.visible = !slot.visible;
@@ -242,7 +234,7 @@ impl PanelStack {
         false
     }
 
-    /// Retarget a panel onto another dock.
+    /// 将面板改挂到另一个停靠区。
     pub fn set_dock(&mut self, id: PanelId, dock: DockKind) -> bool {
         self.panels
             .iter_mut()
@@ -251,7 +243,7 @@ impl PanelStack {
             .is_some()
     }
 
-    /// Resize a panel thickness, clamped to the global band.
+    /// 调整面板厚度，钳制到全局区间。
     pub fn set_thickness(&mut self, id: PanelId, thickness: f32) -> bool {
         self.panels
             .iter_mut()
@@ -260,39 +252,37 @@ impl PanelStack {
             .is_some()
     }
 
-    /// Whether the panel is registered and visible.
+    /// 面板是否已注册且可见。
     pub fn is_visible(&self, id: PanelId) -> bool {
         self.panels.iter().any(|slot| slot.id == id && slot.visible)
     }
 
-    /// Registration lookup: the matching `PanelSpec`.
+    /// 登记查找：返回匹配的 `PanelSpec`。
     pub fn spec(&self, id: PanelId) -> Option<&PanelSpec> {
         self.panels.iter().find(|slot| slot.id == id)
     }
 
-    /// Visible panels in registration (tab) order.
+    /// 按注册（标签）顺序返回可见面板。
     pub fn visible_in_order(&self) -> impl Iterator<Item = &PanelSpec> {
         self.panels.iter().filter(|slot| slot.visible)
     }
 }
 
-/// Solve the dock thickness per edge from a panel stack.
+/// 从面板堆栈求解每条边的停靠厚度。
 ///
-/// Deterministic first-fit allocator: visible docked panels walk in
-/// registration (tab) order and each claims `min(configured thickness,
-/// remaining budget)` while the remaining budget is still at least
-/// [`PANEL_MIN_THICKNESS`], so unusable slivers are never handed out and the
-/// per-dock budget (`DOCK_MAX_FRACTION` of the matching viewport axis, but at
-/// least one minimum panel) is never exceeded. Every visible panel therefore
-/// receives its configured size under light docking load; hosts close or
-/// float panels when a dock runs full. Pure, allocation free, and identical
-/// for identical input stacks so two hosts agree on the same pixel layout
-/// every frame.
+/// 确定性的首次适应分配器：可见的停靠面板按注册（标签）顺序遍历，只要剩余预算
+/// 仍不小于 [`PANEL_MIN_THICKNESS`]，每个面板就认领 `min(configured thickness,
+/// remaining budget)`，
+/// 因此绝不会派发无用的细条，且每个停靠区的预算（相应视口轴的
+/// `DOCK_MAX_FRACTION`，但至少容纳一个最小面板）也不会被超出。因此在轻量停靠
+/// 负载下，每个可见面板都能拿到其配置的尺寸；当某个停靠区占满时，宿主会关闭
+/// 或浮动面板。纯函数、无分配，且对相同的输入堆栈结果相同，使两个宿主每帧都
+/// 就同一像素布局达成一致。
 pub fn panel_placement(stack: &PanelStack, viewport: Vec2) -> DockedLayout {
     let mut solved = DockedLayout::default();
 
-    // Dock budget per edge: fraction of the matching axis, but at least one
-    // minimum panel so the first panel always docks.
+    // 每条边的停靠预算：相应轴的一个比例，但至少容纳一个最小面板，
+    // 从而第一个面板总能停靠。
     let budget_x = (viewport.x * DOCK_MAX_FRACTION).max(PANEL_MIN_THICKNESS);
     let budget_y = (viewport.y * DOCK_MAX_FRACTION).max(PANEL_MIN_THICKNESS);
 

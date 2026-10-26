@@ -1,30 +1,30 @@
-//! Positional audio sources and their playback state machines.
+//! 位置音频声源及其播放状态机。
 
 use scenekit_math::Vec3;
 
-/// Playback lifecycle of a positional audio source.
+/// 位置声源的播放生命周期。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum PlaybackState {
-    /// Not sounding and no buffered play request.
+    /// 不发声，也没有缓冲的播放请求。
     #[default]
     Stopped,
-    /// Audible, consuming stream chunks or PCM buffers.
+    /// 可听，正在消费流块或 PCM 缓冲。
     Playing,
-    /// Frozen midway; resumes on `play()`.
+    /// 中途冻结；`play()` 时恢复。
     Paused,
 }
 
 impl PlaybackState {
-    /// Returns whether an audible signal exists right now.
+    /// 返回此刻是否存在可听信号。
     #[inline]
     #[must_use]
     pub const fn is_audible(self) -> bool {
         matches!(self, Self::Playing)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回检查器工具使用的简短可读标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -36,22 +36,22 @@ impl PlaybackState {
     }
 }
 
-/// Which speaker output a stream renders into.
+/// 流渲染到的扬声器输出。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AudioChannel {
-    /// Left/right stereo pair (the default scene layout).
+    /// 左右立体声对（默认场景布局）。
     #[default]
     Stereo,
-    /// Center speaker, ignoring positional pan.
+    /// 中置扬声器，忽略位置声像。
     Center,
-    /// Low-frequency effects channel; subwoofer driven.
+    /// 低频效果声道；由低音炮驱动。
     Lfe,
 }
 
 impl AudioChannel {
-    /// Returns whether positional pan applies.
+    /// 返回位置声像是否适用。
     #[inline]
     #[must_use]
     pub const fn is_positional(self) -> bool {
@@ -59,23 +59,23 @@ impl AudioChannel {
     }
 }
 
-/// Looping flag set with explicit counts for deterministic schedulers.
+/// 带显式次数、便于确定调度的循环标志。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AudioLoop {
-    /// Play exactly once.
+    /// 恰好播放一次。
     Once,
-    /// Play forever.
+    /// 永远播放。
     Infinite,
-    /// Play `count` full passes then stop.
+    /// 播放 `count` 整轮后停止。
     Times(u32),
 }
 
 impl AudioLoop {
-    /// Returns whether another pass exists after the one that just ended.
+    /// 返回刚结束的这轮之后是否还有下一轮。
     ///
-    /// `passes_done` counts completed passes including the one ending now.
+    /// `passes_done` 统计已完成的轮数，包含正在结束的这轮。
     #[inline]
     #[must_use]
     pub const fn has_next_pass(self, passes_done: u32) -> bool {
@@ -86,7 +86,7 @@ impl AudioLoop {
         }
     }
 
-    /// Total scheduled passes; `u32::MAX` means unbounded.
+    /// 调度的总轮数；`u32::MAX` 表示无上限。
     #[inline]
     #[must_use]
     pub const fn total_passes(self) -> u32 {
@@ -104,40 +104,40 @@ impl AudioLoop {
     }
 }
 
-/// A positional audio source with a deterministic playback state machine.
+/// 带确定播放状态机的位置声源。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AudioSource {
-    /// Opaque source identifier.
+    /// 不透明的声源标识。
     pub id: scenekit_core::AudioSourceId,
-    /// Listener this source is heard by.
+    /// 听到该声源的听者。
     pub listener: scenekit_core::AudioListenerId,
-    /// World position in tracking space.
+    /// 跟踪空间中的世界位置。
     pub position: Vec3,
-    /// Direction the source points, for cone filtering.
+    /// 声源指向的方向，用于方向锥滤波。
     pub direction: Vec3,
-    /// Velocity for Doppler, m/s.
+    /// 用于多普勒计算的速度，单位 m/s。
     pub velocity: Vec3,
-    /// Voice gain multiplier `0..=1`.
+    /// 语音增益乘数 `0..=1`。
     pub volume: f32,
-    /// Playback rate multiplier `>= 0`.
+    /// 播放速率乘数 `>= 0`。
     pub pitch: f32,
-    /// Looping schedule.
+    /// 循环调度。
     pub looping: AudioLoop,
-    /// Pass currently sounding, `0` for the first pass.
+    /// 当前正在播放的轮次，首轮为 `0`。
     pub pass: u32,
-    /// Output route.
+    /// 输出路由。
     pub channel: AudioChannel,
-    /// Current playback lifecycle.
+    /// 当前的播放生命周期。
     pub state: PlaybackState,
-    /// Distance model at which volume barely attenuates, meters.
+    /// 音量几乎不衰减的距离，单位米。
     pub min_distance: f32,
-    /// Cutoff distance where the gain floor applies, meters (0 = none).
+    /// 应用增益下限的截止距离，单位米（0 表示无）。
     pub max_distance: f32,
 }
 
 impl AudioSource {
-    /// Creates a source with the default id/route/stereo target.
+    /// 以默认的 id/路由/立体声目标创建声源。
     #[must_use]
     pub fn new(id: u64, state: PlaybackState) -> Self {
         Self {
@@ -157,7 +157,7 @@ impl AudioSource {
         }
     }
 
-    /// Returns the source with a new world position.
+    /// 返回带新的世界位置的声源。
     #[inline]
     #[must_use]
     pub fn at_position(mut self, position: Vec3) -> Self {
@@ -165,8 +165,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source pointing along `direction` (normalized to zero
-    /// when the input is degenerate).
+    /// 返回沿 `direction` 指向的声源（输入退化时归一化为零向量）。
     #[must_use]
     pub fn with_direction(mut self, direction: Vec3) -> Self {
         self.direction = if direction.length_squared() <= 1.0e-12 {
@@ -177,7 +176,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with new velocity for Doppler.
+    /// 返回设置了新多普勒速度的声源。
     #[inline]
     #[must_use]
     pub const fn with_velocity(mut self, velocity: Vec3) -> Self {
@@ -185,7 +184,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with a new volume in `0..=1`.
+    /// 返回音量在 `0..=1` 内的新声源。
     #[inline]
     #[must_use]
     pub const fn with_volume(mut self, volume: f32) -> Self {
@@ -193,7 +192,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with a new pitch in `0.1..=4.0`.
+    /// 返回音高在 `0.1..=4.0` 内的新声源。
     #[inline]
     #[must_use]
     pub const fn with_pitch(mut self, pitch: f32) -> Self {
@@ -201,7 +200,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with a new loop schedule.
+    /// 返回设置了新循环调度的声源。
     #[inline]
     #[must_use]
     pub const fn with_looping(mut self, looping: AudioLoop) -> Self {
@@ -209,7 +208,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with a new listener binding.
+    /// 返回绑定到新听者的声源。
     #[inline]
     #[must_use]
     pub const fn with_listener(mut self, listener: scenekit_core::AudioListenerId) -> Self {
@@ -217,7 +216,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source routed to `channel`.
+    /// 返回路由到 `channel` 的声源。
     #[inline]
     #[must_use]
     pub const fn with_channel(mut self, channel: AudioChannel) -> Self {
@@ -225,7 +224,7 @@ impl AudioSource {
         self
     }
 
-    /// Returns the source with new attenuation distances.
+    /// 返回设置了新衰减距离的声源。
     #[inline]
     #[must_use]
     pub const fn with_distances(mut self, min: f32, max: f32) -> Self {
@@ -234,7 +233,7 @@ impl AudioSource {
         self
     }
 
-    /// Moves the source into audible state from `Stopped` or `Paused`.
+    /// 从 `Stopped` 或 `Paused` 进入可听状态。
     #[inline]
     pub fn play(&mut self) {
         if self.state != PlaybackState::Playing {
@@ -242,7 +241,7 @@ impl AudioSource {
         }
     }
 
-    /// Freezes playback, preserving position and pass count.
+    /// 冻结播放，保留位置与轮数。
     #[inline]
     pub fn pause(&mut self) {
         if self.state == PlaybackState::Playing {
@@ -250,18 +249,18 @@ impl AudioSource {
         }
     }
 
-    /// Stops sound and rewinds scheduling; looping counters reset.
+    /// 停止发声并回卷调度；循环计数器重置。
     #[inline]
     pub fn stop(&mut self) {
         self.state = PlaybackState::Stopped;
         self.pass = 0;
     }
 
-    /// Whether this voice may request the next scheduling pass after
-    /// finishing pass `pass`. Returns `false` when unbounded.
+    /// 该语音在播完第 `pass` 轮后，是否可申请下一轮调度。
+    /// 无上限时返回 `false`。
     ///
-    /// `completion_notifications` is a pure function of loop state, so
-    /// schedulers never mutate shared counters from mixed paths.
+    /// `completion_notifications` 是循环状态的纯函数，因此调度器
+    /// 绝不会从混合路径改写共享计数器。
     #[inline]
     #[must_use]
     pub fn scheduler_wants_next_pass(&self) -> bool {
@@ -275,8 +274,8 @@ impl AudioSource {
         }
     }
 
-    /// Audio-thread offset in burst units after `dt` seconds, used by the
-    /// streaming layer to decide when buffers flip.
+    /// `dt` 秒后音频线程在 burst 单位上的偏移，流式层用它决定
+    /// 缓冲区何时翻转。
     #[inline]
     #[must_use]
     pub fn burst_offset(&self, dt: f32) -> f32 {
@@ -303,7 +302,7 @@ mod tests {
     fn state_machine_transitions() {
         let mut source = AudioSource::new(3, PlaybackState::Paused);
         assert!(!source.state.is_audible());
-        source.pause(); // no-op when paused
+        source.pause(); // 已暂停时是无操作
         assert_eq!(source.state, PlaybackState::Paused);
         source.play();
         assert_eq!(source.state, PlaybackState::Playing);

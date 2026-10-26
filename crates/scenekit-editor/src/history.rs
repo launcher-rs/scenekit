@@ -5,38 +5,36 @@ use scenekit_core::{NodeId, ValidationError};
 use scenekit_math::Transform;
 use scenekit_scene::SceneGraph;
 
-/// Default maximum number of undo steps retained by an [`EditHistory`].
+/// [`EditHistory`] 保留的默认最大撤销步数。
 pub const HISTORY_DEFAULT_CAP: usize = 128;
 
-/// How many session ticks a gizmo-style coalescing key keeps merging for.
+/// 类 Gizmo 的合并键会持续合并多少个会话 tick。
 ///
-/// Continuous drags produce dozens of `SetTransform` updates per second;
-/// merging them by key plus tick window keeps the undo stack at gesture
-/// granularity instead of flooding it with one step per pointer move.
+/// 连续拖拽每秒会产生数十次 `SetTransform` 更新；按键加上 tick 窗口把它们
+/// 合并起来，使撤销栈保持在手势粒度，而非被每次指针移动一步所淹没。
 pub const COALESCE_WINDOW_TICKS: u64 = 30;
 
-/// One concrete, invertible scene edit.
+/// 一个具体、可逆的场景编辑。
 ///
-/// Commands are an enum rather than a trait: they stay `Clone` + `PartialEq`
-/// (and serde-serializable under the `serde` feature) so sessions can log,
-/// replay, and persist the exact edit sequence a designer performed.
+/// 命令是枚举而非 trait：它们保持 `Clone` + `PartialEq`（并在 `serde` feature
+/// 下可 serde 序列化），因此会话能够记录、重放并持久化设计者所执行的确切编辑序列。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EditCommand {
-    /// Renames a node.
+    /// 重命名节点。
     RenameNode { id: NodeId, name: String },
-    /// Shows or hides a node and its payload.
+    /// 显示或隐藏节点及其负载。
     SetVisibility { id: NodeId, visible: bool },
-    /// Assigns the camera culling layer bitmask.
+    /// 指派相机剔除的层掩码。
     SetLayer { id: NodeId, layer: u32 },
-    /// Replaces the local transform (position, rotation, scale).
+    /// 替换局部变换（位置、旋转、缩放）。
     SetTransform { id: NodeId, transform: Transform },
-    /// Moves a node under a new parent (`None` reparents to a root).
+    /// 将节点移到新的父节点下（`None` 表示重父到某个根）。
     ReparentNode { id: NodeId, parent: Option<NodeId> },
 }
 
 impl EditCommand {
-    /// Stable label for history rows and telemetry.
+    /// 供历史行与遥测使用的稳定标签。
     pub fn label(&self) -> &'static str {
         match self {
             Self::RenameNode { .. } => "rename_node",
@@ -47,10 +45,10 @@ impl EditCommand {
         }
     }
 
-    /// Whether `self` and `other` may merge into one history entry.
+    /// `self` 与 `other` 是否可以合并为一条历史条目。
     ///
-    /// Only same-node transform updates coalesce: renames, visibility flips,
-    /// and reparents are each log-worthy events on their own.
+    /// 只有同一节点的变换更新才会合并：重命名、可见性翻转与重父各自都是值得
+    /// 记录的事件。
     pub fn coalesces_with(&self, other: &EditCommand) -> bool {
         matches!(
             (self, other),
@@ -58,12 +56,10 @@ impl EditCommand {
         )
     }
 
-    /// Applies the command to `graph`, returning the inverse command that
-    /// restores the prior state.
+    /// 将命令应用到 `graph`，返回可恢复先前状态的逆命令。
     ///
-    /// The read happens before the write, so `undo` works even when the
-    /// current value equals the command's target. Node-targeting failures
-    /// surface as [`ValidationError::InvalidId`] before any mutation.
+    /// 读发生在写之前，因此即使当前值等于命令的目标值，`undo` 依然有效。
+    /// 定位节点的失败会在任何变更发生前以 [`ValidationError::InvalidId`] 呈现。
     pub fn apply(self, graph: &mut SceneGraph) -> Result<EditCommand, ValidationError> {
         match self {
             Self::RenameNode { id, name } => {
@@ -113,27 +109,25 @@ impl EditCommand {
     }
 }
 
-/// One undo entry: what was applied, what restores the prior state, and how
-/// continuous edits grouped.
+/// 一条撤销条目：应用了什么、什么恢复先前状态，以及连续编辑如何分组。
 #[derive(Clone, Debug, PartialEq)]
 pub struct HistoryEntry {
-    /// Stable label of the applied command.
+    /// 所应用命令的稳定标签。
     pub label: &'static str,
-    /// The forward command (re-applied by redo).
+    /// 正向命令（由重做重新应用）。
     pub applied: EditCommand,
-    /// The inverse command (applied by undo).
+    /// 逆命令（由撤销应用）。
     pub inverse: EditCommand,
-    /// Coalescing key when the entry belongs to a continuous gesture.
+    /// 当条目属于某个连续手势时的合并键。
     pub coalesce: Option<u8>,
-    /// Session tick when the entry was recorded.
+    /// 记录该条目时的会话 tick。
     pub tick: u64,
 }
 
-/// Bounded undo/redo stack of scene edits.
+/// 有界的场景编辑撤销/重做栈。
 ///
-/// Overflow drops the oldest entry first (`remove(0)` on the rare overflow
-/// only), redo clears on every new command, and continuous gizmo-style input
-/// merges under a key + tick window so one drag is one undo step.
+/// 溢出时最先丢弃最旧的条目（仅在罕见的溢出时 `remove(0)`），每条新命令都会
+/// 清空重做，且连续的类 Gizmo 输入按键加 tick 窗口合并，因此一次拖拽就是一步撤销。
 #[derive(Clone, Debug, Default)]
 pub struct EditHistory {
     undo: Vec<HistoryEntry>,
@@ -142,12 +136,12 @@ pub struct EditHistory {
 }
 
 impl EditHistory {
-    /// History with [`HISTORY_DEFAULT_CAP`] undo steps.
+    /// 具有 [`HISTORY_DEFAULT_CAP`] 步撤销容量的历史。
     pub fn new() -> Self {
         Self::with_capacity(HISTORY_DEFAULT_CAP)
     }
 
-    /// History with a custom undo cap.
+    /// 自定义撤销上限的历史。
     pub fn with_capacity(cap: usize) -> Self {
         Self {
             undo: Vec::new(),
@@ -156,11 +150,11 @@ impl EditHistory {
         }
     }
 
-    /// Record one applied edit with its inverse.
+    /// 记录一次已应用的编辑及其逆命令。
     ///
-    /// `coalesce` groups continuous commands (same key, same node, ticks
-    /// within [`COALESCE_WINDOW_TICKS`]) into the existing entry, keeping the
-    /// *first* inverse so undo restores the pre-gesture scene.
+    /// `coalesce` 把连续的命令（相同键、相同节点、tick 相差在
+    /// [`COALESCE_WINDOW_TICKS`] 之内）归并到已有条目中，并保留*首个*逆命令，
+    /// 以便撤销时恢复到手势开始前的场景。
     pub fn record(
         &mut self,
         applied: EditCommand,
@@ -192,26 +186,25 @@ impl EditHistory {
         self.redo.clear();
     }
 
-    /// Pops the newest undo entry, handing the session both directions.
+    /// 弹出最新的撤销条目，把两个方向都交给会话。
     pub fn pop_undo(&mut self) -> Option<HistoryEntry> {
         self.undo.pop()
     }
 
-    /// Queues a forward command for redo.
+    /// 为重做排入一条正向命令。
     pub fn push_redo(&mut self, command: EditCommand) {
         self.redo.push(command);
     }
 
-    /// Pops the newest redo command.
+    /// 弹出最新的重做命令。
     pub fn pop_redo(&mut self) -> Option<EditCommand> {
         self.redo.pop()
     }
 
-    /// Push an undo entry without touching the redo stack.
+    /// 压入一条撤销条目，且不触碰重做栈。
     ///
-    /// Exclusively for redo replay: the redo command was popped, applied, and
-    /// its freshly computed inverse records here while remaining redo steps
-    /// stay queued.
+    /// 仅供重做重放使用：重做命令已被弹出并应用，其新近计算出的逆命令在此记录，
+    /// 而其余重做步骤仍留在队列中。
     pub fn push_undo_entry(&mut self, applied: EditCommand, inverse: EditCommand) {
         let label = applied.label();
         self.undo.push(HistoryEntry {
@@ -226,32 +219,32 @@ impl EditHistory {
         }
     }
 
-    /// Undo entries currently retained.
+    /// 当前保留的撤销条目数。
     pub fn undo_len(&self) -> usize {
         self.undo.len()
     }
 
-    /// Redo commands currently queued.
+    /// 当前排入队列的重做命令数。
     pub fn redo_len(&self) -> usize {
         self.redo.len()
     }
 
-    /// Whether at least one undo step exists.
+    /// 是否存在至少一步撤销。
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }
 
-    /// Whether at least one redo step exists.
+    /// 是否存在至少一步重做。
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
 
-    /// Label of the next undo step, for menu rows.
+    /// 下一步撤销的标签，用于菜单行。
     pub fn peek_undo_label(&self) -> Option<&'static str> {
         self.undo.last().map(|entry| entry.label)
     }
 
-    /// Wipes both directions (host swapped the scene graph).
+    /// 清空两个方向（宿主已更换场景图）。
     pub fn clear(&mut self) {
         self.undo.clear();
         self.redo.clear();

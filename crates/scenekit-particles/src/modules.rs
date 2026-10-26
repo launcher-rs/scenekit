@@ -1,9 +1,9 @@
-//! Modifier modules: reusable per-particle effects.
+//! 修改器模块：可复用的每粒子效果。
 //!
-//! A module is a stateless, shareable effect — gravity, drag, size ramps —
-//! that hooks two points of the simulation: `on_spawn` (tweak the freshly
-//! sampled spawn state) and `update` (integrate per tick). Modules are
-//! shared behind trait objects, so a system can run several in sequence.
+//! 一个模块是无状态、可共享的效果 —— 重力、阻力、尺寸渐变 ——
+//! 它挂接模拟的两个点：`on_spawn`（调整刚采样的生成状态）和
+//! `update`（每步积分）。模块通过 trait 对象共享，因此一个系统可以
+//! 依次运行多个。
 
 use scenekit_math::Vec3;
 
@@ -11,33 +11,33 @@ use crate::curve::{ColorCurve, ScalarCurve};
 use crate::particle::Particle;
 use crate::rng::DeterministicRng;
 
-/// Shared trait for per-particle effect modules.
+/// 每粒子效果模块的共享 trait。
 ///
-/// Implementations must be cheap (`Send + Sync`, no interior state) so a
-/// single module can drive thousands of particles per tick.
+/// 实现必须开销很低（`Send + Sync`，无内部状态），以便单个模块每步
+/// 驱动数千个粒子。
 pub trait ParticleModifier: Send + Sync {
-    /// Hooks a freshly spawned particle.
+    /// 挂接刚生成的粒子。
     #[inline]
     fn on_spawn(&self, _particle: &mut Particle, _rng: &mut DeterministicRng) {}
 
-    /// Integrates one particle by `dt` seconds.
+    /// 将某个粒子按 `dt` 秒积分一步。
     ///
-    /// `t` is the particle's normalized lifetime progress in `[0, 1]`
-    /// (`0.0` for particles without a lifetime).
+    /// `t` 是粒子的归一化寿命进度，位于 `[0, 1]`
+    /// （没有寿命的粒子取 `0.0`）。
     #[inline]
     fn update(&self, _particle: &mut Particle, _dt: f32, _t: f32) {}
 }
 
-/// Constant world-space acceleration, typically gravity.
+/// 恒定的世界空间加速度，通常是重力。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Gravity {
-    /// Acceleration in world units per second squared.
+    /// 加速度（世界单位每二次方秒）。
     pub acceleration: Vec3,
 }
 
 impl Gravity {
-    /// Creates a gravity module.
+    /// 创建一个重力模块。
     #[inline]
     pub const fn new(acceleration: Vec3) -> Self {
         Self { acceleration }
@@ -51,18 +51,18 @@ impl ParticleModifier for Gravity {
     }
 }
 
-/// Empirical velocity damping (`velocity *= (1 - k * dt)` per tick).
+/// 经验性的速度衰减（每步 `velocity *= (1 - k * dt)`）。
 ///
-/// Semi-implicit and cheap; intended for small `k * dt` per tick.
+/// 半隐式且开销低；适用于每步较小的 `k * dt`。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Drag {
-    /// Damping coefficient; larger values bleed velocity faster.
+    /// 阻尼系数；值越大速度衰减越快。
     pub coefficient: f32,
 }
 
 impl Drag {
-    /// Creates a drag module.
+    /// 创建一个阻力模块。
     #[inline]
     pub const fn new(coefficient: f32) -> Self {
         Self { coefficient }
@@ -77,22 +77,22 @@ impl ParticleModifier for Drag {
     }
 }
 
-/// Multiplies the particle color against a rgba ramp over its lifetime.
+/// 在粒子 lifetime 内将粒子颜色乘以一条 rgba 渐变。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorOverLifetime {
-    /// rgba multiplier ramp; componentwise over the current color.
+    /// rgba 乘数渐变；对当前颜色逐分量施加。
     pub curve: ColorCurve,
 }
 
 impl ColorOverLifetime {
-    /// Creates a color-over-lifetime module.
+    /// 创建一个 lifetime 颜色模块。
     #[inline]
     pub const fn new(curve: ColorCurve) -> Self {
         Self { curve }
     }
 
-    /// Creates a module that fades a color out on both rgb and alpha.
+    /// 创建一个在 rgb 和 alpha 上都淡出某颜色的模块。
     #[inline]
     pub fn fade_to(to: [f32; 4]) -> Self {
         Self::new(ColorCurve::from_to([1.0, 1.0, 1.0, 1.0], to))
@@ -108,22 +108,22 @@ impl ParticleModifier for ColorOverLifetime {
     }
 }
 
-/// Multiplies the billboard size over the particle lifetime.
+/// 在粒子 lifetime 内乘以公告板尺寸。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SizeOverLifetime {
-    /// Size multiplier ramp evaluated at the lifetime fraction.
+    /// 在寿命比例处求值的尺寸乘数渐变。
     pub curve: ScalarCurve,
 }
 
 impl SizeOverLifetime {
-    /// Creates a size-over-lifetime module.
+    /// 创建一个 lifetime 尺寸模块。
     #[inline]
     pub const fn new(curve: ScalarCurve) -> Self {
         Self { curve }
     }
 
-    /// Creates a module that evaluates `from` at birth and `to` at death.
+    /// 创建一个出生时求值为 `from`、消亡时为 `to` 的模块。
     #[inline]
     pub fn from_to(from: f32, to: f32) -> Self {
         Self::new(ScalarCurve::new(alloc::vec![(0.0, from), (1.0, to)]))
@@ -137,22 +137,22 @@ impl ParticleModifier for SizeOverLifetime {
     }
 }
 
-/// Adds view-axis spin proportional to the lifetime ramp.
+/// 添加与寿命渐变成正比的、绕视轴的旋转。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SpinOverLife {
-    /// Radians-per-second multiplier ramp.
+    /// 弧度每秒的乘数渐变。
     pub curve: ScalarCurve,
 }
 
 impl SpinOverLife {
-    /// Creates a spin module.
+    /// 创建一个旋转模块。
     #[inline]
     pub const fn new(curve: ScalarCurve) -> Self {
         Self { curve }
     }
 
-    /// Creates a module that spins at a constant rate.
+    /// 创建一个以恒定速度旋转的模块。
     #[inline]
     pub fn constant_rate(radians_per_second: f32) -> Self {
         Self::new(ScalarCurve::constant(radians_per_second))
@@ -166,21 +166,20 @@ impl ParticleModifier for SpinOverLife {
     }
 }
 
-/// Reflects confined particles off an axis-aligned volume.
+/// 让受限粒子在轴对齐体积上反射。
 ///
-/// Useful for contained effects — airflow, sparks in a box — where
-/// particles bounce instead of escaping.
+/// 适用于封闭效果 —— 气流、盒中火花 —— 粒子会反弹而非逃逸。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ConfineBox {
-    /// Half extents of the axis-aligned volume.
+    /// 轴对齐体积的半长。
     pub half_extents: Vec3,
-    /// Fraction of velocity kept after a bounce (`0..=1`).
+    /// 反弹后保留的速度比例（`0..=1`）。
     pub restitution: f32,
 }
 
 impl ConfineBox {
-    /// Creates a confining module with elastic bounces.
+    /// 创建一个带弹性反弹的约束模块。
     #[inline]
     pub const fn elastic(half_extents: Vec3) -> Self {
         Self {

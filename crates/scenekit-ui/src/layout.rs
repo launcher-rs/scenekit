@@ -2,10 +2,10 @@ use core::ops::Add;
 
 use scenekit_math::Vec2;
 
-/// Pixel distances on each side of a rectangle.
+/// 矩形四边上的像素距离。
 ///
-/// Used for safe-area insets, panel margins, and anchor offsets. Construction
-/// clamps negatives to zero so layout solves never invert their regions.
+/// 用于安全区内缩、面板边距与锚点偏移。构造时把负值钳到零，
+/// 因此布局求解绝不会让各自的区域发生反转。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Edges {
@@ -16,7 +16,7 @@ pub struct Edges {
 }
 
 impl Edges {
-    /// All sides zero — the neutral inset.
+    /// 四边皆零——中性的内缩量。
     pub const ZERO: Self = Self {
         left: 0.0,
         right: 0.0,
@@ -24,12 +24,12 @@ impl Edges {
         bottom: 0.0,
     };
 
-    /// Uniform edge distance on all four sides.
+    /// 四边相同的统一边距。
     pub fn uniform(value: f32) -> Self {
         Self::new(value, value, value, value)
     }
 
-    /// Independent distances with negatives clamped to zero.
+    /// 各边独立的距离，负值钳到零。
     pub const fn new(left: f32, right: f32, top: f32, bottom: f32) -> Self {
         Self {
             left: if left < 0.0 { 0.0 } else { left },
@@ -39,17 +39,17 @@ impl Edges {
         }
     }
 
-    /// Distance removed from the left-to-right axis.
+    /// 左右轴上被占用的距离。
     pub const fn horizontal(&self) -> f32 {
         self.left + self.right
     }
 
-    /// Distance removed from the top-to-bottom axis.
+    /// 上下轴上被占用的距离。
     pub const fn vertical(&self) -> f32 {
         self.top + self.bottom
     }
 
-    /// Per-side maximum — merge helper for combining safe-area sources.
+    /// 逐边取最大值——合并多个安全区来源的辅助方法。
     pub fn union(self, other: Edges) -> Edges {
         Self {
             left: self.left.max(other.left),
@@ -72,21 +72,21 @@ impl Add for Edges {
     }
 }
 
-/// Elementwise maximum — scenekit-math `Vec2` has no elementwise helpers, so
-/// this keeps every layout solve allocation free and branch cheap.
+/// 逐元素取最大值——scenekit-math 的 `Vec2` 没有逐元素辅助函数，
+/// 因此自备此方法，让每次布局求解都无分配、分支也便宜。
 fn elementwise_max(a: Vec2, b: Vec2) -> Vec2 {
     Vec2::new(a.x.max(b.x), a.y.max(b.y))
 }
 
-/// Elementwise minimum.
+/// 逐元素取最小值。
 fn elementwise_min(a: Vec2, b: Vec2) -> Vec2 {
     Vec2::new(a.x.min(b.x), a.y.min(b.y))
 }
 
-/// Pixel-aligned screen rectangle: top-left minimum plus extent.
+/// 像素对齐的屏幕矩形：左上角最小点加上尺寸。
 ///
-/// Sizes are clamped non-negative on construction; every method stays
-/// allocation free so overlays can be solved inside the frame budget.
+/// 构造时把尺寸钳为非负；每个方法都保持无分配，
+/// 以便在帧预算内求解叠加层。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rect {
@@ -107,24 +107,24 @@ impl Rect {
         }
     }
 
-    /// Bottom-right corner (`min + size`).
+    /// 右下角（`min + size`）。
     pub fn max(&self) -> Vec2 {
         self.min + self.size
     }
 
-    /// Center point of the rectangle.
+    /// 矩形的中心点。
     pub fn center(&self) -> Vec2 {
         self.min + self.size * 0.5
     }
 
-    /// Whether `point` lies inside the rectangle (left/top included,
-    /// right/bottom excluded so adjacent rects do not overlap).
+    /// `point` 是否落在矩形内（含左/上、不含右/下，
+    /// 这样相邻矩形不会重叠）。
     pub fn contains(&self, point: Vec2) -> bool {
         let max = self.max();
         point.x >= self.min.x && point.x < max.x && point.y >= self.min.y && point.y < max.y
     }
 
-    /// Largest rectangle fully covered by both rectangles.
+    /// 两个矩形共同覆盖的最大矩形。
     pub fn intersect(self, other: Rect) -> Rect {
         let min = elementwise_max(self.min, other.min);
         let max = elementwise_min(self.max(), other.max());
@@ -133,12 +133,10 @@ impl Rect {
     }
 }
 
-/// Nine-way anchor placement for fixed-size elements inside a viewport.
+/// 视口内固定尺寸元素的九向锚定摆放。
 ///
-/// The solve is pure and allocation free: [`Anchor::place`] positions the
-/// element flush against the anchored edge or centers it, then clamps the
-/// result back into the inset-bounded region so oversized elements never
-/// bleed outside the safe area.
+/// 求解是纯函数且无分配：[`Anchor::place`] 把元素贴齐所锚定的边或居中放置，
+/// 再把结果钳回由内缩边距围成的区域，因此过大的元素绝不会溢出到安全区之外。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anchor {
     TopLeft,
@@ -153,8 +151,8 @@ pub enum Anchor {
 }
 
 impl Anchor {
-    /// Rectangle for `size` anchored inside `viewport` (inset by `inset`),
-    /// offset toward the anchored edge by `offset` pixels.
+    /// 返回把 `size` 锚定在 `viewport` 内（按 `inset` 内缩）时的矩形，
+    /// 并向所锚定的边偏移 `offset` 像素。
     pub fn place(self, viewport: Vec2, inset: Edges, size: Vec2, offset: Vec2) -> Rect {
         let inner_min = Vec2::new(inset.left, inset.top);
         let inner_size = Vec2::new(
@@ -188,8 +186,8 @@ impl Anchor {
             }
         };
 
-        // Clamp back into the inset region so roundoff can never leak outside
-        // the safe area, then clamp the size against the remaining extent.
+        // 钳回内缩区域，使舍入误差绝不会泄漏到安全区之外，
+        // 再按剩余范围钳制尺寸。
         let min = elementwise_max(elementwise_min(min, inner_max), inner_min);
         let remain = inner_max - min;
         let size = elementwise_min(size, Vec2::new(remain.x.max(0.0), remain.y.max(0.0)));
@@ -197,7 +195,7 @@ impl Anchor {
     }
 }
 
-/// Largest rectangle inside `viewport` after removing `insets` on every side.
+/// 在 `viewport` 内每边去掉 `insets` 后剩下的最大矩形。
 pub fn safe_rect(viewport: Vec2, insets: Edges) -> Rect {
     let min = Vec2::new(insets.left, insets.top);
     let size = Vec2::new(
@@ -207,11 +205,10 @@ pub fn safe_rect(viewport: Vec2, insets: Edges) -> Rect {
     Rect::new(min, size)
 }
 
-/// UI density scale between logical points and physical pixels.
+/// 逻辑点与物理像素之间的 UI 密度缩放。
 ///
-/// A factor of `1.0` maps one logical point to one pixel; DPR-aware hosts use
-/// the physical device-pixel ratio so windows stay equally readable across
-/// desktop, mobile, and web canvases.
+/// 因子 `1.0` 表示一个逻辑点对应一个像素；感知 DPR 的宿主使用物理设备像素比，
+/// 从而让窗口在桌面、移动和 Web 画布上都同样清晰可读。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct UiScale {
@@ -219,10 +216,10 @@ pub struct UiScale {
 }
 
 impl UiScale {
-    /// One logical point per pixel.
+    /// 每个像素对应一个逻辑点。
     pub const ONE: Self = Self { factor: 1.0 };
 
-    /// Scale from a device pixel ratio, clamped away from zero.
+    /// 由设备像素比构造缩放，钳制以免为零。
     pub fn from_dpr(dpr: f32) -> Self {
         Self {
             factor: if dpr.is_finite() && dpr > 0.0 {
@@ -233,12 +230,12 @@ impl UiScale {
         }
     }
 
-    /// Physical pixels for a logical value.
+    /// 把逻辑值换算为物理像素。
     pub fn px(&self, logical: f32) -> f32 {
         logical * self.factor
     }
 
-    /// Physical size for a logical size.
+    /// 把逻辑尺寸换算为物理尺寸。
     pub fn size_px(&self, size: Vec2) -> Vec2 {
         size * self.factor
     }

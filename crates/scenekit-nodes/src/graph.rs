@@ -8,10 +8,10 @@ use crate::value::{NodeValue, NodeValueKind};
 
 pub use crate::node::{ShaderNodeId, ToneMapKind, UniformInput, VertexAttribute};
 
-/// Maximum nodes accepted per live subgraph.
+/// 每个活动子图允许的最大节点数。
 pub const NODE_GRAPH_LIMIT: usize = 1024;
 
-/// Stable FNV-1a hash used for graph and shader identity.
+/// 用于图与着色器标识的稳定 FNV-1a 哈希。
 #[inline]
 pub fn fnv1a_hash(bytes: &[u8]) -> u64 {
     const OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -25,17 +25,17 @@ pub fn fnv1a_hash(bytes: &[u8]) -> u64 {
     hash
 }
 
-/// Validation or lowering diagnostic reported by graphs and backends.
+/// 图与后端报告的校验或代码生成诊断。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NodeDiagnostic {
-    /// Node the diagnostic points at, when known.
+    /// 诊断所指向的节点，若已知。
     pub node: Option<ShaderNodeId>,
-    /// Diagnostic family.
+    /// 诊断类别。
     pub kind: NodeDiagnosticKind,
 }
 
 impl NodeDiagnostic {
-    /// Creates a diagnostic pointing at a node.
+    /// 创建指向某个节点的诊断。
     #[inline]
     pub fn at_node(kind: NodeDiagnosticKind, node: ShaderNodeId) -> Self {
         Self {
@@ -44,7 +44,7 @@ impl NodeDiagnostic {
         }
     }
 
-    /// Creates a graph-level diagnostic.
+    /// 创建图级别的诊断。
     #[inline]
     pub fn graph_level(kind: NodeDiagnosticKind) -> Self {
         Self { node: None, kind }
@@ -62,53 +62,53 @@ impl fmt::Display for NodeDiagnostic {
 
 impl Error for NodeDiagnostic {}
 
-/// Diagnostic families produced by validation and backends.
+/// 校验与后端产生的诊断类别。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeDiagnosticKind {
-    /// A port references an unknown node id.
+    /// 端口引用了未知的节点 id。
     UnknownNode(ShaderNodeId),
-    /// The live subgraph contains a reference cycle through this node.
+    /// 活动子图中存在经过此节点的引用环。
     Cycle(ShaderNodeId),
-    /// A required input port is unset.
+    /// 必需的输入端口未设置。
     MissingInput { node: ShaderNodeId, slot: usize },
-    /// An input port has the wrong value type.
+    /// 输入端口的值类型不正确。
     TypeMismatch {
         node: ShaderNodeId,
         slot: usize,
         expected: NodeValueKind,
         found: NodeValueKind,
     },
-    /// An input must be a vector (`vec2`/`vec3`/`vec4`).
+    /// 输入必须是向量（`vec2`/`vec3`/`vec4`）。
     VectorExpected {
         node: ShaderNodeId,
         slot: usize,
         found: NodeValueKind,
     },
-    /// The node kind is not available in the requested stage.
+    /// 该节点类别在请求的阶段不可用。
     StageUnsupported {
         node: ShaderNodeId,
         found: &'static str,
     },
-    /// The live subgraph exceeds [`NODE_GRAPH_LIMIT`].
+    /// 活动子图超出 [`NODE_GRAPH_LIMIT`]。
     GraphTooLarge { max: usize },
-    /// The fragment color output port is unset.
+    /// 片元颜色输出端口未设置。
     MissingFragmentOutput,
-    /// An output port has an unsupported type.
+    /// 输出端口的类型不受支持。
     OutputTypeMismatch {
         found: &'static str,
         expected: &'static str,
     },
-    /// The `Component` selector is out of range for the input type.
+    /// `Component` 选择器超出输入类型的通道范围。
     ComponentOutOfRange {
         node: ShaderNodeId,
         index: u8,
         max: u8,
     },
-    /// A node keys material texture slots other than the built-in slot 0.
+    /// 某节点以内置槽位 0 之外的材质纹理槽位作为键。
     UnsupportedTextureSlot { node: ShaderNodeId },
-    /// A lighting style carries invalid band parameters.
+    /// 光照风格携带无效的分档参数。
     InvalidLightingStyle { node: ShaderNodeId },
-    /// A fog style carries invalid parameters.
+    /// 雾风格携带无效的参数。
     InvalidFogStyle { node: ShaderNodeId },
 }
 
@@ -153,7 +153,7 @@ impl From<NodeDiagnostic> for scenekit_core::ValidationError {
     }
 }
 
-/// One resolved port mismatch before the owning node id is attached.
+/// 尚未附加所属节点 id 的已解析端口不匹配项。
 enum PortDiagnostic {
     TypeMismatch {
         slot: usize,
@@ -170,26 +170,24 @@ enum PortDiagnostic {
     },
 }
 
-/// Human-readable type label for diagnostics.
+/// 供诊断使用的人类可读类型标签。
 pub(crate) fn type_label(kind: NodeValueKind) -> &'static str {
     kind.wgsl_type()
 }
 
-/// Node DFS states used during validation.
+/// 校验期间使用的节点 DFS 状态。
 enum Visit {
     Discovered,
     Finished,
 }
 
-/// A typed shader node graph: a validated DAG lowered by deterministic
-/// backends.
+/// 类型化着色器节点图：经过校验的 DAG，由确定性后端生成代码。
 ///
-/// Output ports live on the graph itself — `fragment_color`, optional
-/// `fragment_alpha`, and optional `vertex_offset` — instead of dedicated
-/// output nodes. Only the live subgraph reachable from the output ports is
-/// validated and lowered; unreachable nodes are dead code and pruned.
+/// 输出端口直接挂在图上——`fragment_color`、可选的 `fragment_alpha` 以及可选的
+/// `vertex_offset`——而不是专门的输出节点。只有从输出端口可达的活动子图会被
+/// 校验并生成代码；不可达节点属于死代码，会被剪除。
 ///
-/// # Example
+/// # 示例
 /// ```
 /// use scenekit_nodes::{LightingStyle, NodeValue, ShaderGraph, ShaderNodeKind, UniformInput};
 ///
@@ -210,89 +208,88 @@ pub struct ShaderGraph {
 }
 
 impl ShaderGraph {
-    /// Creates an empty graph.
+    /// 创建空图。
     #[inline]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Returns the stored node count (including pruned dead nodes).
+    /// 返回已存储的节点数量（包含被剪除的死节点）。
     #[inline]
     pub fn len(&self) -> usize {
         self.nodes.len()
     }
 
-    /// Returns whether the graph holds no nodes.
+    /// 返回图是否不含任何节点。
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.nodes.is_empty()
     }
 
-    /// Returns the node at `id`.
+    /// 返回 `id` 处的节点。
     #[inline]
     pub fn get(&self, id: ShaderNodeId) -> Option<&ShaderNodeData> {
         self.nodes.get(&id)
     }
 
-    /// Returns whether the graph holds `id`.
+    /// 返回图是否持有 `id`。
     #[inline]
     pub fn contains(&self, id: ShaderNodeId) -> bool {
         self.nodes.contains_key(&id)
     }
 
-    /// Returns the fragment color output port.
+    /// 返回片元颜色输出端口。
     #[inline]
     pub fn fragment_color(&self) -> Option<&NodeInput> {
         self.fragment_color.as_ref()
     }
 
-    /// Returns the fragment alpha output port, if authored.
+    /// 返回片元 alpha 输出端口（若已编写）。
     #[inline]
     pub fn fragment_alpha(&self) -> Option<&NodeInput> {
         self.fragment_alpha.as_ref()
     }
 
-    /// Returns the optional vertex displacement port.
+    /// 返回可选的顶点位移端口。
     #[inline]
     pub fn vertex_offset(&self) -> Option<&NodeInput> {
         self.vertex_offset.as_ref()
     }
 
-    /// Allocates a fresh node handle and advances the cursor. Handles are
-    /// never reused within a graph's lifetime.
+    /// 分配新的节点句柄并推进游标。同一图的生命周期内句柄绝不复用。
     fn allocate(&mut self) -> ShaderNodeId {
         let id = ShaderNodeId(self.next_id);
         self.next_id += 1;
         id
     }
 
-    /// Adds a node from a resolved kind and input port list. Graph handles
-    /// are never reused within a graph's lifetime.
+    /// 由已解析的类别和输入端口列表添加节点。同一图的生命周期内图句柄
+    /// 绝不复用。
     pub fn add(&mut self, kind: ShaderNodeKind, inputs: Vec<NodeInput>) -> ShaderNodeId {
         let id = self.allocate();
         self.nodes.insert(id, ShaderNodeData::new(id, kind, inputs));
         id
     }
 
-    /// Adds a zero-input node.
+    /// 添加零输入节点。
     #[inline]
     pub fn push(&mut self, kind: ShaderNodeKind) -> ShaderNodeId {
         self.add(kind, Vec::new())
     }
 
-    /// Adds a node with a single inline constant input.
+    /// 添加带单个内联常量输入的节点。
     #[inline]
     pub fn constant(&mut self, value: NodeValue) -> ShaderNodeId {
         self.push(ShaderNodeKind::Constant(value))
     }
 
-    /// Adds a node with one resolved input (`node` or inline value).
+    /// 添加带一个已解析输入（`node` 或内联值）的节点。
     #[inline]
     pub fn chain(&mut self, kind: ShaderNodeKind, input: impl Into<NodeInput>) -> ShaderNodeId {
         self.add(kind, alloc::vec![input.into()])
     }
 
-    /// Removes every node and resets all output ports.
+    /// 移除全部节点并重置所有输出端口。
     pub fn clear(&mut self) {
         self.nodes.clear();
         self.next_id = 0;
@@ -301,23 +298,23 @@ impl ShaderGraph {
         self.vertex_offset = None;
     }
 
-    /// Sets the fragment color output, and optionally the alpha output.
+    /// 设置片元颜色输出，并可选设置 alpha 输出。
     #[inline]
     pub fn add_fragment_output(&mut self, color: impl Into<NodeInput>, alpha: Option<NodeInput>) {
         self.fragment_color = Some(color.into());
         self.fragment_alpha = alpha;
     }
 
-    /// Sets or clears the vertex displacement port (local-space `Vec3`).
+    /// 设置或清除顶点位移端口（局部空间 `Vec3`）。
     #[inline]
     pub fn set_vertex_offset(&mut self, offset: Option<ShaderNodeId>) {
         self.vertex_offset = offset.map(NodeInput::Node);
     }
 
-    /// Replaces the input list of `id` (editor-style rewiring).
+    /// 替换 `id` 的输入列表（编辑器式的重新连线）。
     ///
-    /// # Errors
-    /// Returns `UnknownNode` when the node is not part of the graph.
+    /// # 错误
+    /// 节点不属于该图时返回 `UnknownNode`。
     pub fn set_node_inputs(
         &mut self,
         id: ShaderNodeId,
@@ -334,13 +331,13 @@ impl ShaderGraph {
         Ok(())
     }
 
-    /// Collects every stored node id in ascending order.
+    /// 按升序收集全部已存储的节点 id。
     #[inline]
     pub fn ids(&self) -> impl Iterator<Item = ShaderNodeId> + '_ {
         self.nodes.keys().copied()
     }
 
-    /// Returns the stable FNV-1a identity of the graph contents.
+    /// 返回图内容的稳定 FNV-1a 标识。
     pub fn shader_hash(&self) -> u64 {
         let mut payload = Vec::new();
         for node in self.nodes.values() {
@@ -352,7 +349,7 @@ impl ShaderGraph {
         fnv1a_hash(&payload)
     }
 
-    /// Returns the node handles referenced by the three output ports.
+    /// 返回三个输出端口所引用的节点句柄。
     fn port_roots(&self) -> Vec<ShaderNodeId> {
         let mut roots = Vec::with_capacity(3);
         for port in [
@@ -369,10 +366,10 @@ impl ShaderGraph {
         roots
     }
 
-    /// Validates the live subgraph for `stage`.
+    /// 为 `stage` 校验活动子图。
     ///
-    /// Returns every diagnostic found; an empty result means the graph is
-    /// ready to lower. Validation is O(live nodes) per call.
+    /// 返回发现的全部诊断；结果为空表示图已可生成代码。每次调用的校验
+    /// 开销为 O(活动节点数)。
     pub fn validate(&self, stage: Stage) -> Vec<NodeDiagnostic> {
         let mut diagnostics = Vec::new();
         match self.fragment_color.as_ref() {
@@ -419,8 +416,8 @@ impl ShaderGraph {
             ));
         }
 
-        // `Some(kind)` resolves a node; `None` poisons it so ancestors stop
-        // cascading errors that were already reported here.
+        // `Some(kind)` 解析出一个节点；`None` 使该节点被污染，于是祖先节点
+        // 不再级联报告此处已经报告过的错误。
         let mut resolved: BTreeMap<ShaderNodeId, Option<NodeValueKind>> = BTreeMap::new();
         let mut visits: BTreeMap<ShaderNodeId, Visit> = BTreeMap::new();
 
@@ -477,7 +474,7 @@ impl ShaderGraph {
         diagnostics
     }
 
-    /// Iterative post-order DFS that type checks every reachable node.
+    /// 迭代式后序 DFS，对每个可达节点做类型检查。
     fn walk_and_check(
         &self,
         root: ShaderNodeId,
@@ -551,7 +548,7 @@ impl ShaderGraph {
         }
     }
 
-    /// Type checks and records the output kind of one node.
+    /// 对单个节点做类型检查并记录其输出类别。
     fn type_check_node(
         &self,
         node: &ShaderNodeData,
@@ -616,7 +613,7 @@ impl ShaderGraph {
                 NodeInput::Node(child) => resolved.get(child).copied().flatten(),
             };
             let Some(found) = found else {
-                // Unknown or poisoned input: already reported upstream.
+                // 输入未知或已被污染：上游已经报告过。
                 resolved.insert(id, None);
                 return;
             };
@@ -673,14 +670,13 @@ impl ShaderGraph {
         resolved.insert(id, Some(kind.output_kind(&kinds)));
     }
 
-    /// Deterministic post-order emission list of live nodes (leaves first),
-    /// reachable from every output port. This is the exact order backends
-    /// lower statements in; shared subexpressions appear once.
+    /// 从每个输出端口可达的活动节点的确定性后序发射列表（叶子在前）。后端
+    /// 正是按这一确切顺序生成语句；共享子表达式只出现一次。
     pub fn evaluation_order(&self) -> Vec<ShaderNodeId> {
         self.walk_order(&self.port_roots())
     }
 
-    /// Post-order emission order of the fragment-reachable live subgraph.
+    /// 片元可达活动子图的后序发射顺序。
     pub fn fragment_order(&self) -> Vec<ShaderNodeId> {
         let mut roots = Vec::with_capacity(2);
         for port in [self.fragment_color.as_ref(), self.fragment_alpha.as_ref()] {
@@ -693,8 +689,7 @@ impl ShaderGraph {
         self.walk_order(&roots)
     }
 
-    /// Post-order emission order of the optional vertex-displacement
-    /// subgraph.
+    /// 可选顶点位移子图的后序发射顺序。
     pub fn vertex_order(&self) -> Option<Vec<ShaderNodeId>> {
         match self.vertex_offset.as_ref() {
             Some(NodeInput::Node(id)) if self.nodes.contains_key(id) => {
@@ -704,7 +699,7 @@ impl ShaderGraph {
         }
     }
 
-    /// Shared post-order walker over the given roots.
+    /// 在给定的若干根之上共用的后序遍历器。
     fn walk_order(&self, roots: &[ShaderNodeId]) -> Vec<ShaderNodeId> {
         let mut order = Vec::with_capacity(self.nodes.len());
         let mut live: BTreeMap<ShaderNodeId, ()> = BTreeMap::new();
@@ -748,10 +743,9 @@ impl ShaderGraph {
         order
     }
 
-    /// Resolves live-node output kinds after successful validation.
+    /// 在校验成功后解析活动节点的输出类别。
     ///
-    /// Returns the map used by code backends, or the first failing
-    /// diagnostic when validation did not pass.
+    /// 返回代码后端使用的映射；校验未通过时返回首个失败诊断。
     pub fn resolve(
         &self,
         stage: Stage,
@@ -774,7 +768,7 @@ impl ShaderGraph {
     }
 }
 
-/// Depth-first live-set collector.
+/// 深度优先的活动节点集合收集器。
 fn collect_live(graph: &ShaderGraph, root: ShaderNodeId, live: &mut BTreeMap<ShaderNodeId, ()>) {
     let mut frames = alloc::vec![root];
     while let Some(id) = frames.pop() {
@@ -795,20 +789,19 @@ fn collect_live(graph: &ShaderGraph, root: ShaderNodeId, live: &mut BTreeMap<Sha
     }
 }
 
-/// Cross-port type rules for flexibly typed kinds.
+/// 类型灵活的类别所使用的跨端口类型规则。
 fn check_ports(kind: &ShaderNodeKind, kinds: &[NodeValueKind]) -> Option<PortDiagnostic> {
-    /// Accepts matching vector types, or broadcasts a float operand.
+    /// 接受匹配的向量类型，或把 float 操作数广播。
     fn float_or_match(a: NodeValueKind, b: NodeValueKind) -> bool {
         a == b || a.is_float() || b.is_float()
     }
 
-    /// Whether a kind is any vector shape.
+    /// 判断类别是否为任意形状的向量。
     fn is_vector(kind: NodeValueKind) -> bool {
         !kind.is_float()
     }
 
-    // Color-like node inputs accept rgb or rgba colors; alpha is dropped
-    // during code generation.
+    // 颜色类的节点输入接受 rgb 或 rgba 颜色；生成代码时会丢弃 alpha。
     if matches!(
         kind,
         ShaderNodeKind::Lighting(_)
@@ -905,7 +898,7 @@ fn check_ports(kind: &ShaderNodeKind, kinds: &[NodeValueKind]) -> Option<PortDia
             }
             None
         }
-        // Color-like inputs take vec3 or vec4 (alpha ignored for vec4).
+        // 颜色类输入接受 vec3 或 vec4（vec4 时忽略 alpha）。
         ShaderNodeKind::Lighting(_)
         | ShaderNodeKind::ToneMap(_)
         | ShaderNodeKind::Fog(_)
@@ -924,7 +917,7 @@ fn check_ports(kind: &ShaderNodeKind, kinds: &[NodeValueKind]) -> Option<PortDia
     }
 }
 
-/// Encodes a node deterministically for hashing.
+/// 以确定性方式编码节点内容用于哈希。
 fn encode_node(node: &ShaderNodeData, payload: &mut Vec<u8>) {
     payload.extend_from_slice(&node.id.0.to_le_bytes());
     encode_kind_payload(&node.kind, payload);
@@ -933,8 +926,8 @@ fn encode_node(node: &ShaderNodeData, payload: &mut Vec<u8>) {
     }
 }
 
-/// Encodes kind parameters (node id and input ports excluded) so backends
-/// can build identical CSE keys.
+/// 编码类别参数（不含节点 id 与输入端口），使后端能够构建完全相同的
+/// CSE 键。
 pub(crate) fn encode_kind_payload(kind: &ShaderNodeKind, payload: &mut Vec<u8>) {
     payload.extend_from_slice(kind.identifier().as_bytes());
     match kind {
@@ -980,14 +973,14 @@ pub(crate) fn encode_kind_payload(kind: &ShaderNodeKind, payload: &mut Vec<u8>) 
     }
 }
 
-/// Encodes an inline value deterministically for hashing.
+/// 以确定性方式编码内联值用于哈希。
 fn encode_value(value: &NodeValue, payload: &mut Vec<u8>) {
     for word in value.bit_pattern() {
         payload.extend_from_slice(&word.to_le_bytes());
     }
 }
 
-/// Encodes an output port deterministically for hashing.
+/// 以确定性方式编码输出端口用于哈希。
 fn encode_port(port: Option<&NodeInput>, payload: &mut Vec<u8>) {
     match port {
         Some(NodeInput::Node(id)) => {
@@ -1002,7 +995,7 @@ fn encode_port(port: Option<&NodeInput>, payload: &mut Vec<u8>) {
     }
 }
 
-/// One-byte tag for a value kind.
+/// 值类别的单字节标签。
 #[inline]
 const fn kind_tag(kind: NodeValueKind) -> u8 {
     match kind {

@@ -4,36 +4,34 @@ use std::vec::Vec;
 use scenekit_core::NodeId;
 use scenekit_scene::{NodeKind, SceneGraph};
 
-/// Upper bound on rows one scene-tree solve emits.
+/// 一次场景树求解所发出的行数上限。
 ///
-/// Huge scenes stream beyond this; the panel scrolls rather than growing the
-/// frame cost without limit. The bound is part of the API contract, not a
-/// tuned constant.
+/// 超大场景会超出此值而流式呈现；面板选择滚动而非无限制地增大帧开销。
+/// 这个上限是 API 契约的一部分，而非一个调参常量。
 pub const SCENE_PANEL_ROW_LIMIT: usize = 256;
 
-/// One flattened scene-tree row for a host panel.
+/// 供宿主面板使用的一行展平后的场景树。
 ///
-/// Depth drives indentation; selection/hidden/locked let a host paint one
-/// row style without touching graph state itself.
+/// 深度决定缩进；选择/隐藏/锁定让宿主能绘制某行的样式，而无需触碰图状态本身。
 #[derive(Clone, Debug, PartialEq)]
 pub struct ScenePanelRow {
-    /// Node the row represents.
+    /// 该行所代表的节点。
     pub id: NodeId,
-    /// Hierarchy depth (roots at zero).
+    /// 层级深度（根为零）。
     pub depth: usize,
-    /// Editor label: metadata label when present, else the node name.
+    /// 编辑器标签：有元数据标签时用之，否则用节点名称。
     pub label: String,
-    /// Short payload tag (`"mesh"`, `"light"`, …) for badge painting.
+    /// 用于绘制徽标的简短负载标签（`"mesh"`、`"light"`……）。
     pub kind: &'static str,
-    /// Whether the row is inside the graph's selection set.
+    /// 该行是否处于图的选中集合内。
     pub selected: bool,
-    /// Whether the node is hidden from rendering.
+    /// 该节点是否对渲染隐藏。
     pub hidden: bool,
-    /// Whether editor mutations are locked on the node.
+    /// 该节点是否锁定了编辑器变更。
     pub locked: bool,
 }
 
-/// Short payload tag for a node kind, matching the inspector vocabulary.
+/// 节点种类的简短负载标签，与检查器词汇一致。
 pub fn kind_short_name(kind: &NodeKind) -> &'static str {
     match kind {
         NodeKind::Empty => "empty",
@@ -52,12 +50,11 @@ pub fn kind_short_name(kind: &NodeKind) -> &'static str {
     }
 }
 
-/// Flatten the graph into scene-panel rows, depth first, roots in order.
+/// 将图展平为场景面板行，深度优先，根按顺序。
 ///
-/// Deterministic two-stack walk (children keep registration order, roots keep
-/// root order); output is capped at [`SCENE_PANEL_ROW_LIMIT`]. Selection,
-/// hidden, and locked flags are read at solve time, so re-running after a
-/// session step refreshes every row without diffing.
+/// 确定性的双栈遍历（子节点保持注册顺序，根保持根顺序）；输出上限为
+/// [`SCENE_PANEL_ROW_LIMIT`]。选择、隐藏与锁定标志在求解时读取，因此在会话
+/// 步进之后重新运行即可刷新每一行，无需比对差异。
 pub fn scene_rows(graph: &SceneGraph) -> Vec<ScenePanelRow> {
     let selected: &[NodeId] = graph.selection().selected();
     let mut stack: Vec<(NodeId, usize)> = graph.roots().iter().rev().map(|id| (*id, 0)).collect();

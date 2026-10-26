@@ -1,21 +1,16 @@
-//! The deterministic world step: broad phase, narrow phase, contact
-//! resolution, sleeping, and spatial queries.
+//! 确定性世界步进：宽相、窄相、接触解算、休眠与空间查询。
 //!
-//! # Solver design
+//! # 求解器设计
 //!
-//! * Integration: semi-implicit Euler. `step(dt)` splits `dt` into up to
-//!   [`MAX_SUBSTEPS`] fixed slices of at most 1/120 s, so recordings stay
-//!   stable regardless of frame pacing.
-//! * Broad phase: index-ordered O(n²) AABB sweeps with group filtering.
-//!   Dense deterministic ordering is what makes double-tape replays work;
-//!   a tree would be faster but order-sensitive.
-//! * Narrow phase: analytic sphere/box/capsule/plane tests, normals always
-//!   pointing from body `a` toward body `b`. Box-box uses
-//!   axis-of-least-penetration separation for the two world-aligned boxes;
-//!   capsule-box approximates the segment's closest approach to the box
-//!   center, the industry-standard compromise for floor sliding.
-//! * Contacts: restitution along the normal plus Baumgarte positional
-//!   correction (`0.2` gain, `5 mm` slop), then clamped friction.
+//! * 积分：半隐式欧拉。`step(dt)` 把 `dt` 拆成至多 [`MAX_SUBSTEPS`] 个不超过
+//!   1/120 秒的固定切片，因此不论帧节奏如何，录制都保持稳定。
+//! * 宽相：按索引排序的 O(n²) AABB 扫描，并做分组过滤。密集而确定的顺序正是
+//!   双遍录像能够对齐重放的关键；树结构更快，但对顺序敏感。
+//! * 窄相：球/盒/胶囊/平面的解析测试，法线总是由刚体 `a` 指向刚体 `b`。
+//!   盒-盒对两个世界对齐的盒子采用最小穿透轴分离；胶囊-盒则近似取线段到盒
+//!   中心的最近点，这是处理地面滑动时的业界标准折中。
+//! * 接触：沿法线的弹性冲量加上 Baumgarte 位置修正（增益 `0.2`、余量
+//!   `5 mm`），之后再施加钳制过的摩擦。
 
 use alloc::vec::Vec;
 
@@ -26,98 +21,97 @@ use scenekit_math::{Ray3, Transform, Vec3};
 use crate::bodies::{MAX_SUBSTEPS, PhysicsBody};
 use crate::colliders::{Collider, ColliderGroup, ColliderShape};
 
-/// Hard body-slot cap keeping the flat loops cache-friendly.
+/// 刚体槽位的硬性上限，让平铺循环保持缓存友好。
 pub const WORLD_MAX_BODIES: usize = 4_096;
 
-/// Baumgarte positional correction gain.
+/// Baumgarte 位置修正的增益。
 pub const CONTACT_RESOLVE_PERCENT: f32 = 0.2;
 
-/// Penetration slop below which positions are not corrected, meters.
+/// 低于该穿透量就不再做位置修正，米。
 pub const CONTACT_SLOP: f32 = 0.005;
 
-/// Restitution velocities below this threshold collapse to zero to stop
-/// jittering tables.
+/// 低于该阈值的反弹速度会被归零，以免家具持续抖动。
 pub const REST_CONTACT_VELOCITY: f32 = 0.4;
 
-/// Friction coefficient floor so tables never become iceless.
+/// 摩擦系数下限，避免表面变得过分光滑。
 pub const MIN_FRICTION: f32 = 0.02;
 
-/// Longest substep the solver takes, seconds.
+/// 求解器采用的最长子步，秒。
 pub const MAX_SUBSTEP_DT: f32 = 1.0 / 120.0;
 
-/// One solved contact from the narrow phase.
+/// 窄相解算出的一个接触。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Contact {
-    /// First body (always the lower id).
+    /// 第一个刚体（总是 id 较小者）。
     pub a: PhysicsBodyId,
-    /// Second body (always the higher id).
+    /// 第二个刚体（总是 id 较大者）。
     pub b: PhysicsBodyId,
-    /// Contact normal pointing from `a` toward `b`.
+    /// 由 `a` 指向 `b` 的接触法线。
     pub normal: Vec3,
-    /// Penetration depth, meters, non-negative.
+    /// 穿透深度，米，非负。
     pub penetration: f32,
 }
 
-/// Contact pair alias for engines tracking multi-frame stability.
+/// 供引擎跨多帧跟踪接触稳定性的配对别名。
 pub type ContactEvent = (PhysicsBodyId, PhysicsBodyId);
 
-/// Deterministic event ledger produced by each `step()` call.
+/// 每次 `step()` 调用产生的确定性事件账目。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WorldEvent {
-    /// Pair began touching during this step.
+    /// 本步中该配对开始接触。
     ContactStarted {
-        /// First body.
+        /// 第一个刚体。
         a: PhysicsBodyId,
-        /// Second body.
+        /// 第二个刚体。
         b: PhysicsBodyId,
     },
-    /// Pair stopped touching during this step.
+    /// 本步中该配对停止接触。
     ContactEnded {
-        /// First body.
+        /// 第一个刚体。
         a: PhysicsBodyId,
-        /// Second body.
+        /// 第二个刚体。
         b: PhysicsBodyId,
     },
-    /// A sensor collider's volume was entered this step.
+    /// 本步进入了某个传感器碰撞体的体积。
     SensorEntered {
-        /// The sensor collider.
+        /// 该传感器碰撞体。
         sensor: ColliderId,
-        /// Body entering the sensor.
+        /// 进入传感器的刚体。
         other: PhysicsBodyId,
     },
-    /// Body crossed the sleep threshold this step.
+    /// 本步有刚体越过休眠阈值。
     BodySlept {
-        /// Body going to sleep.
+        /// 进入休眠的刚体。
         body: PhysicsBodyId,
     },
-    /// Body was woken by impulse or contact this step.
+    /// 本步有刚体被冲量或接触唤醒。
     BodyWoke {
-        /// Body waking up.
+        /// 被唤醒的刚体。
         body: PhysicsBodyId,
     },
 }
 
-/// One hit from a spatial query.
+/// 空间查询的一次命中。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SpatialQueryHit {
-    /// Body struck.
+    /// 被击中的刚体。
     pub body: PhysicsBodyId,
-    /// Collider struck.
+    /// 被击中的碰撞体。
     pub collider: ColliderId,
-    /// Distance along the query ray or sphere travel, meters.
+    /// 沿查询射线或球体推进的距离，米。
     pub distance: f32,
-    /// Surface normal at the hit.
+    /// 命中处的表面法线。
     pub normal: Vec3,
 }
 
-/// Deterministic physics world: the single source of truth for bodies.
+/// 确定性物理世界：刚体状态的唯一可信来源。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PhysicsWorld {
-    /// Gravity vector, m/s².
+    /// 重力向量，m/s²。
     pub gravity: Vec3,
     bodies: Vec<PhysicsBody>,
     colliders: Vec<Collider>,
@@ -129,7 +123,7 @@ pub struct PhysicsWorld {
 }
 
 impl PhysicsWorld {
-    /// Creates a world with explicit gravity.
+    /// 创建具有指定重力的世界。
     #[must_use]
     pub fn new(gravity: Vec3) -> Self {
         Self {
@@ -144,22 +138,21 @@ impl PhysicsWorld {
         }
     }
 
-    /// Earth-gravity world.
+    /// 采用地球重力的世界。
     #[inline]
     #[must_use]
     pub fn earth() -> Self {
         Self::new(Vec3::new(0.0, -9.81, 0.0))
     }
 
-    /// Zero-gravity world.
+    /// 零重力世界。
     #[inline]
     #[must_use]
     pub fn zero_g() -> Self {
         Self::new(Vec3::ZERO)
     }
 
-    /// Adds a body, receiving its dense id; the world owns id allocation
-    /// so callers cannot alias slots.
+    /// 添加刚体并取得其密集 id；id 由世界分配，因此调用方无法让多个槽位共用一个 id。
     #[must_use]
     pub fn add_body(&mut self, mut body: PhysicsBody) -> PhysicsBodyId {
         let id = PhysicsBodyId::new(self.next_body_id);
@@ -172,7 +165,7 @@ impl PhysicsWorld {
         id
     }
 
-    /// Attaches a collider to a body.
+    /// 为刚体附加一个碰撞体。
     #[must_use]
     pub fn attach_collider(&mut self, body_id: PhysicsBodyId, shape: ColliderShape) -> ColliderId {
         let id = ColliderId::new(self.next_collider_id);
@@ -182,11 +175,10 @@ impl PhysicsWorld {
         id
     }
 
-    /// Attaches a fully preconfigured collider (custom group, sensor flag,
-    /// or surface overrides).
+    /// 附加一个完全预先配置好的碰撞体（自定义分组、传感器标记或表面覆盖值）。
     ///
-    /// The world always stamps a fresh id; any id carried by the incoming
-    /// collider is replaced so duplicated identifiers can never occur.
+    /// 世界总会盖上全新的 id，传入碰撞体自带的 id 会被替换，因此不可能出现重复
+    /// 标识。
     #[must_use]
     pub fn insert_collider(&mut self, mut collider: Collider) -> ColliderId {
         let id = ColliderId::new(self.next_collider_id);
@@ -196,7 +188,7 @@ impl PhysicsWorld {
         id
     }
 
-    /// Adds a body with one collider in one go.
+    /// 一次性添加一个刚体及其单个碰撞体。
     #[must_use]
     pub fn add_solid(&mut self, body: PhysicsBody, shape: ColliderShape) -> PhysicsBodyId {
         let id = self.add_body(body);
@@ -204,7 +196,7 @@ impl PhysicsWorld {
         id
     }
 
-    /// Removes a body and its colliders; stale ids never resolve again.
+    /// 移除刚体及其碰撞体；失效的 id 此后再也无法解析。
     pub fn remove_body(&mut self, id: PhysicsBodyId) -> bool {
         let index = self.bodies.iter().position(|body| body.id == id);
         let Some(index) = index else {
@@ -218,75 +210,75 @@ impl PhysicsWorld {
         true
     }
 
-    /// Body lookup by id.
+    /// 按 id 查找刚体。
     #[inline]
     #[must_use]
     pub fn body(&self, id: PhysicsBodyId) -> Option<&PhysicsBody> {
         self.bodies.iter().find(|body| body.id == id)
     }
 
-    /// Mutable body lookup by id.
+    /// 按 id 可变查找刚体。
     #[inline]
     #[must_use]
     pub fn body_mut(&mut self, id: PhysicsBodyId) -> Option<&mut PhysicsBody> {
         self.bodies.iter_mut().find(|body| body.id == id)
     }
 
-    /// Slot id at `index` (bodies are dense).
+    /// `index` 处的槽位刚体（刚体为密集存储）。
     #[inline]
     #[must_use]
     pub fn body_at(&self, index: usize) -> Option<&PhysicsBody> {
         self.bodies.get(index)
     }
 
-    /// Live body count.
+    /// 现有刚体数量。
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.bodies.len()
     }
 
-    /// True when the world has no bodies.
+    /// 世界中没有刚体时为 true。
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.bodies.is_empty()
     }
 
-    /// Bodies in deterministic slot order.
+    /// 按确定槽位顺序排列的刚体。
     #[inline]
     #[must_use]
     pub fn bodies(&self) -> &[PhysicsBody] {
         &self.bodies
     }
 
-    /// Colliders in deterministic slot order.
+    /// 按确定槽位顺序排列的碰撞体。
     #[inline]
     #[must_use]
     pub fn colliders(&self) -> &[Collider] {
         &self.colliders
     }
 
-    /// Contacts from the last completed step.
+    /// 上一次完成的步进得到的接触。
     #[inline]
     #[must_use]
     pub fn contacts(&self) -> &[Contact] {
         &self.contacts
     }
 
-    /// Empties and returns the event ledger from the last step.
+    /// 取出并清空上一步的事件账目。
     #[inline]
     pub fn take_events(&mut self) -> Vec<WorldEvent> {
         core::mem::take(&mut self.events)
     }
 
-    /// Worldwide body inventory combined with colliders for engine views.
+    /// 结合碰撞体统计的全世界刚体清单，供引擎视图使用。
     #[must_use]
     pub fn body_pair_count(&self) -> usize {
         self.bodies.len() * (self.bodies.len().saturating_sub(1)) / 2
     }
 
-    /// Whether two bodies are touching as of the last step.
+    /// 按上一步的结果判断两个刚体是否接触。
     #[inline]
     #[must_use]
     pub fn are_touching(&self, a: PhysicsBodyId, b: PhysicsBodyId) -> bool {
@@ -295,7 +287,7 @@ impl PhysicsWorld {
             .any(|contact| (contact.a == a && contact.b == b) || (contact.a == b && contact.b == a))
     }
 
-    /// Deepest penetration between two bodies, if touching.
+    /// 若两个刚体接触，返回它们之间最深的穿透。
     #[must_use]
     pub fn contact_depth(&self, a: PhysicsBodyId, b: PhysicsBodyId) -> Option<f32> {
         self.contacts
@@ -312,7 +304,7 @@ impl PhysicsWorld {
             })
     }
 
-    /// Runs one deterministic world step over `dt` seconds.
+    /// 在 `dt` 秒内执行一次确定性世界步进。
     pub fn step(&mut self, dt: f32) {
         let dt = dt.clamp(0.0, 0.25);
         if dt <= 0.0 || self.bodies.is_empty() {
@@ -331,13 +323,13 @@ impl PhysicsWorld {
         self.emit_contact_events();
     }
 
-    /// Gravity setter for gameplay layers.
+    /// 供玩法层设置重力的接口。
     #[inline]
     pub fn set_gravity(&mut self, gravity: Vec3) {
         self.gravity = gravity;
     }
 
-    /// Semi-implicit Euler velocity + transform integration.
+    /// 半隐式欧拉的速度与变换积分。
     fn integrate(&mut self, dt: f32) {
         for body in self.bodies.iter_mut() {
             if body.sleep.asleep {
@@ -348,7 +340,7 @@ impl PhysicsWorld {
         }
     }
 
-    /// Broad phase + narrow phase + contact resolution for one substep.
+    /// 一个子步内的宽相、窄相与接触解算。
     fn resolve(&mut self) {
         let mut pairs: Vec<(usize, usize)> = Vec::new();
         for i in 0..self.bodies.len() {
@@ -380,7 +372,7 @@ impl PhysicsWorld {
         self.apply_contacts();
     }
 
-    /// Whether a pair passes AABB overlap and group filtering.
+    /// 判断一对刚体是否通过 AABB 重叠与分组过滤。
     fn pair_passable(&self, i: usize, j: usize) -> bool {
         let (Some(a), Some(b)) = (self.bodies.get(i), self.bodies.get(j)) else {
             return false;
@@ -404,7 +396,7 @@ impl PhysicsWorld {
         !(a.sleep.asleep && b.sleep.asleep)
     }
 
-    /// Collider shape for a slot index.
+    /// 指定槽位索引的碰撞体形状。
     #[inline]
     #[must_use]
     fn shape_of_index(&self, index: usize) -> Option<ColliderShape> {
@@ -415,7 +407,7 @@ impl PhysicsWorld {
             .map(|c| c.shape)
     }
 
-    /// Collider group for a slot index.
+    /// 指定槽位索引的碰撞体分组。
     #[inline]
     #[must_use]
     fn collider_group_of(&self, index: usize) -> ColliderGroup {
@@ -430,14 +422,14 @@ impl PhysicsWorld {
             .unwrap_or(ColliderGroup::all())
     }
 
-    /// Resolves every collected contact with impulses + Baumgarte push.
+    /// 用冲量加 Baumgarte 推移解算收集到的每个接触。
     fn apply_contacts(&mut self) {
         for contact in self.contacts.clone().iter().copied() {
             self.apply_contact(contact);
         }
     }
 
-    /// Applies the impulse and positional correction for one contact.
+    /// 为一个接触施加冲量与位置修正。
     fn apply_contact(&mut self, contact: Contact) {
         let a_index = self.bodies.iter().position(|b| b.id == contact.a);
         let b_index = self.bodies.iter().position(|b| b.id == contact.b);
@@ -445,7 +437,7 @@ impl PhysicsWorld {
             return;
         };
 
-        // Sensor colliders record hits but never resolve.
+        // 传感器碰撞体只记录命中，从不参与解算。
         let sensor = self
             .colliders
             .iter()
@@ -479,8 +471,8 @@ impl PhysicsWorld {
             self.bodies[b_index].linear_velocity - self.bodies[a_index].linear_velocity;
         let along_normal = rel_velocity.dot(normal);
         let denom = inv_mass(mass_a) + inv_mass(mass_b);
-        // Only meaningful impacts disturb sleep; the resting gravity bleed
-        // stays below the threshold so settled stacks stay asleep.
+        // 只有足够显著的冲击才打扰休眠；静止时的重力渗漏始终低于阈值，因此
+        // 已经沉稳的堆叠能保持休眠。
         let impacts_sleep = -along_normal >= REST_CONTACT_VELOCITY;
         if denom > 1.0e-9 && along_normal < 0.0 {
             let restitution_effective = if -along_normal < REST_CONTACT_VELOCITY {
@@ -512,7 +504,7 @@ impl PhysicsWorld {
                     }
                 }
 
-                // Coulomb friction over the tangent plane.
+                // 切平面上的库仑摩擦。
                 let post = effective_relative_velocity(
                     &self.bodies[a_index],
                     &self.bodies[b_index],
@@ -535,7 +527,7 @@ impl PhysicsWorld {
             }
         }
 
-        // Baumgarte positional correction, mass-weighted, one push per pair.
+        // Baumgarte 位置修正，按质量加权，每对只推一次。
         let correction_depth = (contact.penetration - CONTACT_SLOP).max(0.0);
         if correction_depth > 0.0 && denom > 1.0e-9 {
             let correction = correction_depth * CONTACT_RESOLVE_PERCENT;
@@ -552,7 +544,7 @@ impl PhysicsWorld {
         }
     }
 
-    /// Sleep accounting once per completed frame.
+    /// 每完成一帧执行一次休眠记账。
     fn poll_sleep(&mut self) {
         for body in self.bodies.iter_mut() {
             if body.kind.is_dynamically_forced()
@@ -565,7 +557,7 @@ impl PhysicsWorld {
         }
     }
 
-    /// Converts contacts into Started/Ended events against last step.
+    /// 对照上一步把接触转换为 Started/Ended 事件。
     fn emit_contact_events(&mut self) {
         let current: Vec<u64> = self
             .contacts
@@ -587,18 +579,17 @@ impl PhysicsWorld {
         self.prior_contacts = current;
     }
 
-    // ── Spatial queries ──────────────────────────────────────────────
+    // ── 空间查询 ──────────────────────────────────────────────
 
-    /// Casts a ray against every collider, returning the first contact.
+    /// 向所有碰撞体投射射线，返回最先命中的接触。
     #[must_use]
     pub fn cast_ray(&self, ray: Ray3, max_distance: f32) -> Option<SpatialQueryHit> {
         self.cast_ray_excluding(ray, max_distance, PhysicsBodyId::new(u64::MAX))
     }
 
-    /// Like [`PhysicsWorld::cast_ray`] but skips every collider of `skip`,
-    /// which lets controllers probe the ground beneath their own capsule
-    /// without striking their own shell (a ray inside a capsule hits its
-    /// exit face, corrupting ground probes).
+    /// 与 [`PhysicsWorld::cast_ray`] 相同，但会跳过 `skip` 的全部碰撞体，这样
+    /// 控制器就能探测自身胶囊下方的地面而不打中自己的外壳（胶囊内的射线会打中
+    /// 出射面，从而破坏地面探测结果）。
     #[must_use]
     pub fn cast_ray_excluding(
         &self,
@@ -638,7 +629,7 @@ impl PhysicsWorld {
         })
     }
 
-    /// Sphere overlap: every body whose shape intersects the sphere.
+    /// 球体相交测试：返回形状与该球相交的所有刚体。
     #[must_use]
     pub fn overlap_sphere(&self, center: Vec3, radius: f32) -> Vec<PhysicsBodyId> {
         let mut hits = Vec::new();
@@ -684,9 +675,9 @@ impl Default for PhysicsWorld {
     }
 }
 
-// ── Mass agreement ───────────────────────────────────────────────────
+// ── 质量与系数协商 ───────────────────────────────────────────────────
 
-/// Mass the solver credits to a body; statics contribute nothing.
+/// 求解器计入的刚体质量；静态刚体贡献为零。
 #[inline]
 #[must_use]
 fn effective_mass(body: &PhysicsBody) -> f32 {
@@ -703,7 +694,7 @@ fn inv_mass(mass: f32) -> f32 {
     if mass > 1.0e-9 { 1.0 / mass } else { 0.0 }
 }
 
-/// Restitution agreement: collider overrides beat body coefficients.
+/// 弹性协商：碰撞体的覆盖值优先于刚体系数。
 #[must_use]
 fn contact_restitution(world: &PhysicsWorld, a_index: usize, b_index: usize) -> f32 {
     let body_a = &world.bodies[a_index];
@@ -728,7 +719,7 @@ fn contact_restitution(world: &PhysicsWorld, a_index: usize, b_index: usize) -> 
     resolved.clamp(0.0, 1.0)
 }
 
-/// Friction agreement; `max` keeps walls grippy under mixed overrides.
+/// 摩擦协商；取 `max` 能在混合覆盖值下保持墙面足够粗糙。
 #[must_use]
 fn contact_friction(world: &PhysicsWorld, a_index: usize, b_index: usize) -> f32 {
     let body_a = &world.bodies[a_index];
@@ -753,7 +744,7 @@ fn contact_friction(world: &PhysicsWorld, a_index: usize, b_index: usize) -> f32
     resolved.max(MIN_FRICTION)
 }
 
-/// Post-impulse relative velocity along `normal`, for friction math.
+/// 冲量之后沿 `normal` 的相对速度，供摩擦计算使用。
 #[inline]
 #[must_use]
 fn effective_relative_velocity(a: &PhysicsBody, b: &PhysicsBody, normal: Vec3) -> Vec3 {
@@ -762,7 +753,7 @@ fn effective_relative_velocity(a: &PhysicsBody, b: &PhysicsBody, normal: Vec3) -
     full - normal * along
 }
 
-/// Deterministic contact pairing key (lower id first).
+/// 确定的接触配对键（id 较小者在前）。
 #[inline]
 #[must_use]
 fn contact_key(a: PhysicsBodyId, b: PhysicsBodyId) -> u64 {
@@ -774,7 +765,7 @@ fn contact_key(a: PhysicsBodyId, b: PhysicsBodyId) -> u64 {
     (a << 32) | b
 }
 
-/// Splits the pairing key back into both ids.
+/// 把配对键还原成两个 id。
 #[inline]
 #[must_use]
 fn unpair(key: u64) -> (PhysicsBodyId, PhysicsBodyId) {
@@ -784,7 +775,7 @@ fn unpair(key: u64) -> (PhysicsBodyId, PhysicsBodyId) {
     )
 }
 
-/// Whether a pairing key touches body `id`.
+/// 判断配对键是否涉及刚体 `id`。
 #[inline]
 #[must_use]
 fn touches(key: u64, id: PhysicsBodyId) -> bool {
@@ -792,16 +783,16 @@ fn touches(key: u64, id: PhysicsBodyId) -> bool {
     a == id || b == id
 }
 
-// ── Geometry helpers ─────────────────────────────────────────────────
+// ── 几何辅助函数 ─────────────────────────────────────────────────
 
-/// Euclidean distance between two points.
+/// 两点之间的欧氏距离。
 #[inline]
 #[must_use]
 fn distance(a: Vec3, b: Vec3) -> f32 {
     sqrt((b - a).length_squared())
 }
 
-/// Unit vector, or +Y for degenerate inputs (worlds are ground-first).
+/// 归一化为单位向量；退化输入返回 +Y（世界以地面为先）。
 #[inline]
 #[must_use]
 fn normalize_or_unit(vector: Vec3) -> Vec3 {
@@ -813,7 +804,7 @@ fn normalize_or_unit(vector: Vec3) -> Vec3 {
     }
 }
 
-/// Signed axis value: `-1` for negative, `+1` for positive, `0` for zero.
+/// 取坐标符号：负为 `-1`，正为 `+1`，零为 `0`。
 #[inline]
 #[must_use]
 fn signed(value: f32) -> f32 {
@@ -826,7 +817,7 @@ fn signed(value: f32) -> f32 {
     }
 }
 
-/// Capsule axis endpoints in world space.
+/// 胶囊轴在世界空间中的两个端点。
 #[must_use]
 fn capsule_axis(transform: &Transform, half_height: f32) -> (Vec3, Vec3) {
     let axis = transform.rotation * Vec3::Y;
@@ -837,14 +828,14 @@ fn capsule_axis(transform: &Transform, half_height: f32) -> (Vec3, Vec3) {
     )
 }
 
-/// Closest point on a capsule axis segment to `point`.
+/// 胶囊轴线段上距 `point` 最近的点。
 #[must_use]
 fn closest_point_on_capsule_axis(transform: &Transform, half_height: f32, point: Vec3) -> Vec3 {
     let (a, b) = capsule_axis(transform, half_height);
     closest_point_on_segment(a, b, point)
 }
 
-/// Ericson closest-point-on-segment.
+/// Ericson 的线段最近点算法。
 #[must_use]
 fn closest_point_on_segment(a: Vec3, b: Vec3, point: Vec3) -> Vec3 {
     let ab = b - a;
@@ -856,7 +847,7 @@ fn closest_point_on_segment(a: Vec3, b: Vec3, point: Vec3) -> Vec3 {
     a + ab * t
 }
 
-/// Ericson segment-segment closest points.
+/// Ericson 的线段-线段最近点对算法。
 #[must_use]
 fn closest_segment_segment(a1: Vec3, b1: Vec3, a2: Vec3, b2: Vec3) -> (Vec3, Vec3) {
     let d1 = b1 - a1;
@@ -898,7 +889,7 @@ fn closest_segment_segment(a1: Vec3, b1: Vec3, a2: Vec3, b2: Vec3) -> (Vec3, Vec
     (a1 + d1 * s, a2 + d2 * t_clamped)
 }
 
-/// Box-sphere overlap for queries: expanded slab test.
+/// 供查询使用的盒-球相交：扩展平板测试。
 #[inline]
 #[must_use]
 fn box_overlaps_sphere(center: Vec3, half: Vec3, point: Vec3, radius: f32) -> bool {
@@ -907,9 +898,9 @@ fn box_overlaps_sphere(center: Vec3, half: Vec3, point: Vec3, radius: f32) -> bo
     abs.x <= half.x + radius && abs.y <= half.y + radius && abs.z <= half.z + radius
 }
 
-// ── Narrow phase ─────────────────────────────────────────────────────
+// ── 窄相 ─────────────────────────────────────────────────────
 
-/// Narrow phase dispatch; normals always point from `a` toward `b`.
+/// 窄相派发；法线总是由 `a` 指向 `b`。
 fn narrow_phase(
     a_shape: ColliderShape,
     a_transform: &Transform,
@@ -1015,7 +1006,7 @@ fn narrow_phase(
     }
 }
 
-/// Normal orientation control for flipped dispatches.
+/// 用于翻转派发的法线朝向控制。
 #[derive(Clone, Copy, PartialEq)]
 enum Sign {
     Direct,
@@ -1037,14 +1028,14 @@ impl Sign {
     }
 }
 
-/// Plane ground height; planes expose their body's `Y`.
+/// 平面的地面高度；平面沿用所属刚体的 `Y`。
 #[inline]
 #[must_use]
 const fn plane_ground(transform: &Transform) -> f32 {
     transform.translation.y
 }
 
-/// Narrow placement of two spheres; normal points from first to second.
+/// 两个球的近距离相交；法线由前者指向后者。
 fn sphere_sphere(
     center_a: Vec3,
     radius_a: f32,
@@ -1069,7 +1060,7 @@ fn sphere_sphere(
     true
 }
 
-/// Sphere against a world-aligned box, from the box's own frame.
+/// 球与世界对齐盒子的相交，在盒子自身坐标系中计算。
 fn sphere_box(
     center: Vec3,
     radius: f32,
@@ -1094,7 +1085,7 @@ fn sphere_box(
         contact.normal = sign.apply(to_center * (1.0 / punch));
         contact.penetration = radius - punch;
     } else {
-        // Center inside the box: exit along the least-penetration axis.
+        // 球心位于盒内：沿最小穿透轴退出。
         let dx = half.x - relative.x.abs();
         let dy = half.y - relative.y.abs();
         let dz = half.z - relative.z.abs();
@@ -1119,7 +1110,7 @@ fn sphere_box(
     true
 }
 
-/// Sphere vs capsule: reduce to sphere-sphere against the axis.
+/// 球对胶囊：化为球与轴线段上的球-球测试。
 fn sphere_capsule(
     sphere_center: Vec3,
     radius: f32,
@@ -1140,7 +1131,7 @@ fn sphere_capsule(
         return false;
     }
     if sign.is_flipped() {
-        // First iteration flipped normals: `a`-side normal reorients.
+        // 首轮翻转了法线：需要重新定向 `a` 侧的法线。
         contact.normal = probe.normal * -1.0;
         contact.penetration = probe.penetration;
     } else {
@@ -1150,7 +1141,7 @@ fn sphere_capsule(
     true
 }
 
-/// Capsule-vs-capsule via segment-segment closest points.
+/// 胶囊对胶囊：借助线段-线段最近点对。
 fn capsule_capsule(
     a_transform: &Transform,
     a_half: f32,
@@ -1166,7 +1157,7 @@ fn capsule_capsule(
     sphere_sphere(closest_a, a_radius, closest_b, b_radius, contact)
 }
 
-/// World-aligned box pair via least-penetration axis.
+/// 世界对齐的盒子对：沿最小穿透轴分离。
 fn box_box(
     a_transform: &Transform,
     half_a: Vec3,
@@ -1194,7 +1185,7 @@ fn box_box(
     true
 }
 
-/// Capsule vs world-aligned box: axis probe then sphere-box.
+/// 胶囊对世界对齐盒子：先探测轴线，再做球-盒测试。
 fn capsule_box(
     capsule_transform: &Transform,
     half_height: f32,
@@ -1232,7 +1223,7 @@ fn capsule_box(
     true
 }
 
-/// Any shape against an infinite plane, `+Y` convention.
+/// 任意形状对无限平面，采用 `+Y` 约定。
 fn shape_vs_plane(
     shape: ColliderShape,
     transform: &Transform,
@@ -1274,9 +1265,9 @@ fn shape_vs_plane(
     true
 }
 
-// ── Ray queries ──────────────────────────────────────────────────────
+// ── 射线查询 ──────────────────────────────────────────────────────
 
-/// Ray vs one collider, honoring its world transform.
+/// 射线对单个碰撞体，考虑其世界变换。
 #[must_use]
 fn ray_collider(
     ray: Ray3,
@@ -1320,7 +1311,7 @@ fn ray_collider(
     }
 }
 
-/// Ray-sphere nearest root along the span.
+/// 射线与球：返回跨度内最近的根。
 #[must_use]
 fn ray_sphere(ray: Ray3, center: Vec3, radius: f32, span: f32) -> Option<f32> {
     let offset = ray.origin - center;
@@ -1338,7 +1329,7 @@ fn ray_sphere(ray: Ray3, center: Vec3, radius: f32, span: f32) -> Option<f32> {
     if t >= 0.0 && t <= span { Some(t) } else { None }
 }
 
-/// Ray-capsule: both cap spheres then the shaft slab.
+/// 射线与胶囊：先测两个端帽球，再测柱体平板。
 #[must_use]
 fn ray_capsule(ray: Ray3, a: Vec3, b: Vec3, radius: f32, span: f32) -> Option<(f32, Vec3)> {
     let cap_hit = |endpoint: Vec3| -> Option<(f32, Vec3)> {
@@ -1385,7 +1376,7 @@ fn ray_capsule(ray: Ray3, a: Vec3, b: Vec3, radius: f32, span: f32) -> Option<(f
     }
 }
 
-/// Ray-AABB slab test with face normals.
+/// 射线与 AABB 的平板测试，并给出面法线。
 #[must_use]
 fn ray_box(ray: Ray3, center: Vec3, half: Vec3, span: f32) -> Option<(f32, Vec3)> {
     let min = center - half;

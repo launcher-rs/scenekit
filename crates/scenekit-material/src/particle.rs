@@ -6,50 +6,50 @@ use crate::{
     FEATURE_SOFT_PARTICLES, Material, PipelineAlphaMode, PipelineKey, ShaderKind,
 };
 
-/// Blend behavior for particle rendering.
+/// 粒子渲染的混合行为。
 ///
-/// Particles are usually alpha-blended, but additive glow accumulation is a
-/// common alternative; both build distinct pipelines.
+/// 粒子通常按 alpha 混合，但加性辉光累积也是常见选择；两者会各自构建
+/// 不同的管线。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ParticleBlend {
-    /// Standard alpha blending (`src * alpha + dst * (1 - alpha)`).
+    /// 标准 alpha 混合（`src * alpha + dst * (1 - alpha)`）。
     #[default]
     Alpha,
-    /// Additive blending (`src + dst`) for glow, sparks, and magic effects.
+    /// 加性混合（`src + dst`），用于辉光、火花和魔法效果。
     Additive,
 }
 
 impl ParticleBlend {
-    /// Returns whether this blend should sort into the transparent pass.
+    /// 返回此混合是否应排入透明通道。
     #[inline]
     pub const fn is_transparent(self) -> bool {
         matches!(self, Self::Alpha | Self::Additive)
     }
 }
 
-/// Flipbook animation parameters for particle atlas sampling.
+/// 粒子图集采样的翻页动画参数。
 ///
-/// A flipbook treat the particle texture as a uniform grid of frames; every
-/// frame the renderer maps the particle's age to one grid cell. Pair the grid
-/// with `scenekit-texture` `FlipbookGrid` data when authoring atlases.
+/// 翻页动画把粒子纹理视为均匀的帧网格；每帧渲染器将粒子年龄映射到一个
+/// 网格单元。编辑图集时，请与 `scenekit-texture` 的 `FlipbookGrid` 数据
+/// 配对使用网格。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FlipbookParams {
-    /// Grid columns.
+    /// 网格列数。
     pub columns: u32,
-    /// Grid rows.
+    /// 网格行数。
     pub rows: u32,
-    /// Frames used before the animation stops; `0` selects `columns * rows`.
+    /// 动画停止前使用的帧数；`0` 表示选取 `columns * rows`。
     pub frame_count: u32,
-    /// Frames per second.
+    /// 每秒帧数。
     pub fps: f32,
-    /// Restart the animation once the last frame was sampled.
+    /// 采样到最后一帧后重新开始动画。
     pub looping: bool,
 }
 
 impl FlipbookParams {
-    /// Creates flipbook parameters covering a full grid.
+    /// 创建覆盖整个网格的翻页参数。
     #[inline]
     pub const fn full(columns: u32, rows: u32, fps: f32) -> Self {
         Self {
@@ -61,7 +61,7 @@ impl FlipbookParams {
         }
     }
 
-    /// Returns the effective frame count, clamped to the grid.
+    /// 返回钳位到网格后的有效帧数。
     #[inline]
     pub const fn effective_frame_count(&self) -> u32 {
         let grid = self.columns * self.rows;
@@ -74,7 +74,7 @@ impl FlipbookParams {
         }
     }
 
-    /// Returns the sampled frame for a particle age in seconds.
+    /// 返回给定粒子年龄（秒）采样的帧。
     #[inline]
     pub fn frame_at(&self, age: f32) -> u32 {
         let frames = self.effective_frame_count();
@@ -90,31 +90,30 @@ impl FlipbookParams {
     }
 }
 
-/// CPU-side particle material description for the v1.7 particle draw path.
+/// v1.7 粒子绘制路径的 CPU 端粒子材质描述。
 ///
-/// The particle renderer packs this into the shared material uniform block
-/// and binds the optional texture for soft sprite sampling. Particle colors
-/// per instance ride the instance buffer; `color` acts as a tint.
+/// 粒子渲染器会将它打包进共享的材质 uniform 块，并为柔化精灵采样绑定
+/// 可选纹理。逐实例的粒子颜色随实例缓冲区传递；`color` 作为色调。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ParticleMaterial {
-    /// Tint color multiplied over the instance color and texture.
+    /// 乘以实例颜色和纹理的色调颜色。
     pub color: Color,
-    /// Sprite texture; `None` binds the default white texture.
+    /// 精灵纹理；`None` 绑定默认的白色纹理。
     pub texture: Option<TextureIdRef>,
-    /// Flipbook animation over the bound texture.
+    /// 在绑定纹理上的翻页动画。
     pub flipbook: Option<FlipbookParams>,
-    /// Soft-edge fade (fills the sprite edge; actual depth-map softening
-    /// requires a scene depth binding planned for a later release).
+    /// 柔边淡出（填充精灵边缘；实际的深度图柔化需要一个场景深度绑定，
+    /// 计划在后续版本推出）。
     pub soft_particles: bool,
-    /// Whether world-space sizes attenuate with distance.
+    /// 世界空间尺寸是否随距离衰减。
     ///
-    /// The v1.7 particle WGSL always renders world-space sizes; the flag is
-    /// CPU metadata mirrored into the pipeline key for tools.
+    /// v1.7 粒子 WGSL 始终渲染世界空间尺寸；此标志是给工具用的、镜像进
+    /// 管线 key 的 CPU 元数据。
     pub size_attenuation: bool,
-    /// Alpha behavior.
+    /// Alpha 行为。
     pub alpha_mode: AlphaMode,
-    /// Blend behavior.
+    /// 混合行为。
     pub blend: ParticleBlend,
 }
 
@@ -123,7 +122,7 @@ pub struct ParticleMaterial {
 use scenekit_core::TextureId as TextureIdRef;
 
 impl ParticleMaterial {
-    /// Creates a default alpha-blended white particle material.
+    /// 创建默认的 alpha 混合白色粒子材质。
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -137,35 +136,35 @@ impl ParticleMaterial {
         }
     }
 
-    /// Returns this material with a tint color.
+    /// 返回带色调颜色的此材质。
     #[inline]
     pub const fn with_color(mut self, color: Color) -> Self {
         self.color = color;
         self
     }
 
-    /// Returns this material with a sprite texture.
+    /// 返回带精灵纹理的此材质。
     #[inline]
     pub fn with_texture(mut self, texture: Option<TextureIdRef>) -> Self {
         self.texture = texture;
         self
     }
 
-    /// Returns this material with flipbook parameters.
+    /// 返回带翻页参数的此材质。
     #[inline]
     pub fn with_flipbook(mut self, flipbook: Option<FlipbookParams>) -> Self {
         self.flipbook = flipbook;
         self
     }
 
-    /// Returns this material with additive blending.
+    /// 返回采用加性混合的此材质。
     #[inline]
     pub const fn additively_blended(mut self) -> Self {
         self.blend = ParticleBlend::Additive;
         self
     }
 
-    /// Returns the renderer feature bits for this material state.
+    /// 返回此材质状态对应的渲染器特性位。
     #[inline]
     pub fn feature_bits(&self) -> u64 {
         let mut bits = double_sided_bit(true);
@@ -207,7 +206,7 @@ impl Material for ParticleMaterial {
         self.blend.is_transparent() || self.alpha_mode.is_transparent()
     }
 
-    /// Particle sprites are camera-facing quads; back faces are visible.
+    /// 粒子精灵是朝向相机的四边形；背面可见。
     #[inline]
     fn double_sided(&self) -> bool {
         true

@@ -1,40 +1,39 @@
-//! Analytic colliders and group filtering.
+//! 解析碰撞体与分组过滤。
 
 use scenekit_math::{Aabb, Transform, Vec3};
 
-/// Available collider shapes.
+/// 可用的碰撞体形状。
 ///
-/// Boxes are axis-aligned only: aligned boxes are solved exactly and
-/// deterministically, where rotated OBB SAT would multiply solver cost and
-/// ambiguity for the scenes scenekit targets (rows, floors, triggers). For
-/// rotated volumes use capsules and spheres.
+/// 盒子只支持轴对齐：对齐盒子能被精确且确定地求解，而旋转 OBB 的 SAT 会让
+/// scenekit 面向的场景（成排物体、地面、触发区）求解成本与不确定度成倍增加。
+/// 需要旋转体积时请改用胶囊与球。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum ColliderShape {
-    /// Analytic sphere with a radius.
+    /// 带半径的解析球。
     Sphere(f32),
-    /// Axis-aligned box given by half extents on each axis.
+    /// 轴对齐盒子，以各轴的半长给出。
     Box(Vec3),
-    /// Capsule along the local `Y` axis: segment half height plus radius.
+    /// 沿局部 `Y` 轴的胶囊：线段半高度加半径。
     Capsule {
-        /// Half distance between the two cap centers.
+        /// 两个端帽中心之间距离的一半。
         half_height: f32,
-        /// Radius around the axis.
+        /// 绕轴的半径。
         radius: f32,
     },
-    /// Vertical plane (infinite floor at local `Y = 0`).
+    /// 平面（局部 `Y = 0` 处的无限地面）。
     Plane,
 }
 
 impl ColliderShape {
-    /// Unit sphere collider.
+    /// 单位球碰撞体。
     #[inline]
     #[must_use]
     pub const fn sphere(radius: f32) -> Self {
         Self::Sphere(radius.max(0.001))
     }
 
-    /// Box collider from half extents.
+    /// 由半长构造盒子碰撞体。
     #[inline]
     #[must_use]
     pub const fn boxy(half_x: f32, half_y: f32, half_z: f32) -> Self {
@@ -45,7 +44,7 @@ impl ColliderShape {
         ))
     }
 
-    /// Vertical capsule collider.
+    /// 竖直方向的胶囊碰撞体。
     #[inline]
     #[must_use]
     pub const fn capsule(radius: f32, half_height: f32) -> Self {
@@ -55,7 +54,7 @@ impl ColliderShape {
         }
     }
 
-    /// Packs the shape tag for lightweight embedding in `PhysicsBody`.
+    /// 打包形状标记，便于轻量地内嵌进 `PhysicsBody`。
     #[inline]
     #[must_use]
     pub const fn as_packed_key(&self) -> u64 {
@@ -67,7 +66,7 @@ impl ColliderShape {
         }
     }
 
-    /// Local-space AABB bounds of the shape.
+    /// 形状在局部空间的 AABB 包围盒。
     #[must_use]
     pub fn local_aabb(&self) -> Aabb {
         match self {
@@ -90,7 +89,7 @@ impl ColliderShape {
         }
     }
 
-    /// World-space AABB under `transform` (per-axis scale honored).
+    /// `transform` 下的世界空间 AABB（计入逐轴缩放）。
     #[must_use]
     pub fn world_aabb(&self, transform: &Transform) -> Aabb {
         let local = self.local_aabb();
@@ -99,7 +98,7 @@ impl ColliderShape {
         Aabb::new(center - half, center + half)
     }
 
-    /// Largest radius of the shape for broad-phase capsule spheres.
+    /// 形状的最大半径，供宽相的包围球使用。
     #[must_use]
     pub const fn bounding_radius(&self) -> f32 {
         match self {
@@ -114,18 +113,18 @@ impl ColliderShape {
     }
 }
 
-/// Collision group filter; bodies collide freely when masks intersect.
+/// 碰撞分组过滤；掩码相互命中的刚体可自由碰撞。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColliderGroup {
-    /// Bitmask of groups this collider belongs to.
+    /// 该碰撞体所属分组的位掩码。
     pub membership: u32,
-    /// Bitmask of groups this collider scans for.
+    /// 该碰撞体需要扫描的分组的位掩码。
     pub filter: u32,
 }
 
 impl ColliderGroup {
-    /// Every role, every filter: default sandbox behavior.
+    /// 全部成员、全部过滤：默认的沙盒行为。
     #[inline]
     #[must_use]
     pub const fn all() -> Self {
@@ -135,7 +134,7 @@ impl ColliderGroup {
         }
     }
 
-    /// Returns the group with a new membership mask.
+    /// 返回设置了新成员掩码的分组。
     #[inline]
     #[must_use]
     pub const fn with_membership(mut self, membership: u32) -> Self {
@@ -143,7 +142,7 @@ impl ColliderGroup {
         self
     }
 
-    /// Returns the group with a new filter mask.
+    /// 返回设置了新过滤掩码的分组。
     #[inline]
     #[must_use]
     pub const fn with_filter(mut self, filter: u32) -> Self {
@@ -151,7 +150,7 @@ impl ColliderGroup {
         self
     }
 
-    /// Whether `self` and `other` should interact given mutual filters.
+    /// 依据彼此的过滤掩码判断 `self` 与 `other` 是否应当相互作用。
     #[inline]
     #[must_use]
     pub const fn interacts_with(&self, other: &Self) -> bool {
@@ -161,28 +160,28 @@ impl ColliderGroup {
     }
 }
 
-/// Colliders couple shapes to solver-facing surface parameters.
+/// 碰撞体把形状与面向求解器的表面参数耦合在一起。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Collider {
-    /// Opaque collider identifier.
+    /// 不透明的碰撞体标识。
     pub id: scenekit_core::ColliderId,
-    /// Owning body whose transform the collider follows.
+    /// 碰撞体跟随其变换的所属刚体。
     pub body_id: scenekit_core::PhysicsBodyId,
-    /// Geometric shape.
+    /// 几何形状。
     pub shape: ColliderShape,
-    /// Group filtering for broad-phase candidates.
+    /// 用于宽相候选的分组过滤。
     pub group: ColliderGroup,
-    /// Sensor colliders report hits but never resolve.
+    /// 传感器碰撞体只上报命中，从不参与解算。
     pub sensor: bool,
-    /// Per-collider restitution override; `< 0` uses the body's value.
+    /// 逐碰撞体的弹性覆盖值；`< 0` 表示沿用刚体的值。
     pub restitution: f32,
-    /// Per-collider friction override; `< 0` uses the body's value.
+    /// 逐碰撞体的摩擦覆盖值；`< 0` 表示沿用刚体的值。
     pub friction: f32,
 }
 
 impl Collider {
-    /// Creates a collider matching `body_id` with the default surface.
+    /// 为 `body_id` 创建使用默认表面的碰撞体。
     #[must_use]
     pub fn new(body_id: scenekit_core::PhysicsBodyId, shape: ColliderShape) -> Self {
         Self {
@@ -196,7 +195,7 @@ impl Collider {
         }
     }
 
-    /// Returns the collider with a new id.
+    /// 返回设置了新 id 的碰撞体。
     #[inline]
     #[must_use]
     pub const fn with_id(mut self, id: scenekit_core::ColliderId) -> Self {
@@ -204,7 +203,7 @@ impl Collider {
         self
     }
 
-    /// Returns the collider restricted to `group` masks.
+    /// 返回按 `group` 掩码受限的碰撞体。
     #[inline]
     #[must_use]
     pub const fn with_group(mut self, group: ColliderGroup) -> Self {
@@ -212,7 +211,7 @@ impl Collider {
         self
     }
 
-    /// Returns the collider marked as a trigger volume.
+    /// 返回标记为触发体积的碰撞体。
     #[inline]
     #[must_use]
     pub const fn as_sensor(mut self) -> Self {
@@ -220,7 +219,7 @@ impl Collider {
         self
     }
 
-    /// Surface restitution the solver should use against `other`.
+    /// 求解器与对方碰撞时应使用的表面弹性。
     #[inline]
     #[must_use]
     pub const fn resolved_restitution(&self, body: &crate::bodies::PhysicsBody) -> f32 {
@@ -231,7 +230,7 @@ impl Collider {
         }
     }
 
-    /// Surface friction the solver should use against both bodies.
+    /// 求解器在这两个刚体之间应使用的表面摩擦。
     #[inline]
     #[must_use]
     pub const fn resolved_friction(&self, body: &crate::bodies::PhysicsBody) -> f32 {

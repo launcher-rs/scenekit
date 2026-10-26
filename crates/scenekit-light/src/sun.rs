@@ -1,11 +1,10 @@
-//! Sun-directional light bridging for sky and environment systems
-//! (scenekit v1.8.0 "Terrain, Sky, And Water").
+//! 面向天空与环境系统的太阳-方向光桥接
+//! （scenekit v1.8.0 "Terrain, Sky, And Water"）。
 //!
-//! A [`SunLight`] turns one elevation angle into the color/intensity ramp
-//! scene lighting expects: near-zero elevations warm toward red, midday sun
-//! cools toward pleasant white. `scenekit-sky` wraps this for its procedural
-//! sun helper, and callers can apply it directly to a
-//! [`DirectionalLight`].
+//! [`SunLight`] 将一个仰角转化为场景光照所期望的颜色/强度渐变：接近零的
+//! 仰角向红色转暖，正午阳光向悦目的白色转冷。`scenekit-sky` 为其程序化太阳
+//! 辅助函数封装了此逻辑，调用者也可直接将其应用到
+//! [`DirectionalLight`]。
 
 use scenekit_core::Color;
 use scenekit_math::Vec3;
@@ -13,7 +12,7 @@ use scenekit_math::float::{cos, sin, sqrt};
 
 use crate::directional::DirectionalLight;
 
-/// Warm spectral ramp used for low elevations.
+/// 用于低仰角的暖色光谱渐变。
 const SUNRISE: Color = Color {
     r: 1.0,
     g: 0.42,
@@ -21,25 +20,25 @@ const SUNRISE: Color = Color {
     a: 1.0,
 };
 
-/// Directional sun representation derived from sky elevation.
+/// 由天空仰角导出的方向光太阳表示。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SunLight {
-    /// Direction the light shines toward (normalized, pointing at ground).
+    /// 光线照射的方向（归一化，指向地面）。
     pub direction: Vec3,
-    /// Physical sun disk size in radians (about `0.00935` at Earth scale).
+    /// 物理太阳圆盘的角半径（弧度，地球尺度约为 `0.00935`）。
     pub angular_radius: f32,
-    /// Linear-light radiance color.
+    /// 线性光辐射颜色。
     pub color: Color,
-    /// Scalar intensity multiplier.
+    /// 标量强度乘数。
     pub intensity: f32,
 }
 
 impl SunLight {
-    /// Builds a sun from a light direction and intensity.
+    /// 由光线方向和强度构建一个太阳。
     ///
-    /// `direction` is normalized; a zero direction falls back to straight
-    /// down. The sun color follows the elevation of `direction.y`.
+    /// `direction` 会被归一化；零方向回退为垂直向下。太阳颜色跟随
+    /// `direction.y` 的仰角。
     #[inline]
     #[must_use]
     pub fn from_direction(direction: Vec3, intensity: f32) -> Self {
@@ -57,14 +56,14 @@ impl SunLight {
         }
     }
 
-    /// Builds a sun from elevation above (-)horizon and azimuth.
+    /// 由地平线以下(-)的仰角和方位角构建一个太阳。
     #[inline]
     #[must_use]
     pub fn from_elevation(elevation_rad: f32, azimuth_rad: f32, intensity: f32) -> Self {
         Self::from_direction(sun_direction(elevation_rad, azimuth_rad), intensity)
     }
 
-    /// Returns this sun with a physical angular radius.
+    /// 返回带物理角半径的此太阳。
     #[inline]
     #[must_use]
     pub const fn with_angular_radius(mut self, angular_radius: f32) -> Self {
@@ -72,7 +71,7 @@ impl SunLight {
         self
     }
 
-    /// Returns this sun with an explicit light color.
+    /// 返回带显式光照颜色的此太阳。
     #[inline]
     #[must_use]
     pub const fn with_color(mut self, color: Color) -> Self {
@@ -80,7 +79,7 @@ impl SunLight {
         self
     }
 
-    /// Returns this sun with an intensity.
+    /// 返回带强度的此太阳。
     #[inline]
     #[must_use]
     pub const fn with_intensity(mut self, intensity: f32) -> Self {
@@ -88,16 +87,15 @@ impl SunLight {
         self
     }
 
-    /// Converts into a directional light for registered renderer lighting.
+    /// 转换为方向光，供已注册的渲染器光照使用。
     #[must_use]
     pub fn to_directional_light(&self) -> DirectionalLight {
         DirectionalLight::new(self.direction, self.color, self.intensity)
     }
 }
 
-/// Computes the unit direction of a sun at `(elevation, azimuth)` in
-/// radians. Elevation is measured above the XZ horizon; azimuth rotates
-/// clockwise ( looking down from +Y ).
+/// 计算位于 `(elevation, azimuth)`（弧度）的太阳单位方向。仰角在 XZ
+/// 地平线之上测量；方位角顺时针旋转（从 +Y 俯视）。
 #[must_use]
 #[inline]
 pub fn sun_direction(elevation_rad: f32, azimuth_rad: f32) -> Vec3 {
@@ -111,10 +109,10 @@ pub fn sun_direction(elevation_rad: f32, azimuth_rad: f32) -> Vec3 {
     )
 }
 
-/// The spectral ramp for a sun elevation angle `(radians)`.
+/// 太阳仰角（`弧度`）对应的光谱渐变。
 ///
-/// Below the horizon the ramp saturates at the sunrise red; straight above
-/// it converges to the near-white high-sun color used for noon scenes.
+/// 地平线以下渐变饱和为日出的红色；正上方则收敛到用于正午场景的接近白色
+/// 的高太阳颜色。
 #[must_use]
 pub fn sun_color_from_elevation(elevation_rad: f32) -> Color {
     // Negative elevations clamp so below-horizon suns stay sunrise.

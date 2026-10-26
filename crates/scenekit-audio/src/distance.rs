@@ -1,24 +1,24 @@
-//! Deterministic distance-attenuation models.
+//! 确定的距离衰减模型。
 
-/// Gain models available to positional sources.
+/// 定位声源可用的增益模型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum AttenuationModel {
-    /// Simple linear falloff between `min..max` distance.
+    /// `min..max` 之间的简单线性衰减。
     Linear,
-    /// `1 / (1 + rolloff * (d - min))`, physically motivated.
+    /// `1 / (1 + rolloff * (d - min))`，有物理依据。
     Inverse,
-    /// `1 / d^2`, the most aggressive realistic falloff.
+    /// `1 / d^2`，最激进的真实衰减。
     #[default]
     InverseSquare,
 }
 
 impl AttenuationModel {
-    /// Computes gain for distance `d` with `min`/`max` bounds, clamped to
-    /// `0..=1`.
+    /// 用 `min`/`max` 边界计算距离 `d` 的增益，钳制到
+    /// `0..=1`。
     ///
-    /// `max <= 0` disables the far clamp entirely (pure model gain).
+    /// `max <= 0` 完全关闭远端钳制（纯模型增益）。
     #[must_use]
     pub fn gain(self, d: f32, min: f32, max: f32, rolloff: f32) -> f32 {
         let distance = if d.is_finite() { d.max(0.0) } else { 0.0 };
@@ -53,7 +53,7 @@ impl AttenuationModel {
         }
     }
 
-    /// Raw per-model gain without the `max` floor, for research profiles.
+    /// 不含 `max` 下限的原始单模型增益，供研究用剖面使用。
     #[must_use]
     pub fn raw_gain(self, d: f32, min: f32, rolloff: f32) -> f32 {
         let distance = if d.is_finite() { d.max(min) } else { min };
@@ -71,18 +71,18 @@ impl AttenuationModel {
     }
 }
 
-/// Per-ear distance gain for one source.
+/// 单个声源到双耳的距离增益。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DistanceGain {
-    /// Farther ear multiplier, clamped to `[0, 1]`.
+    /// 较远耳的乘数，钳制到 `[0, 1]`。
     pub far: f32,
-    /// Nearer ear multiplier, clamped to `[0, 1]`.
+    /// 较近耳的乘数，钳制到 `[0, 1]`。
     pub near: f32,
 }
 
 impl DistanceGain {
-    /// Flat, unfiltered pair.
+    /// 平坦、无滤波的一对增益。
     #[inline]
     #[must_use]
     pub const fn flat(gain: f32) -> Self {
@@ -92,7 +92,7 @@ impl DistanceGain {
         }
     }
 
-    /// Averaged gain for `Lfe`/`Center` routes.
+    /// `Lfe`/`Center` 路由使用的平均增益。
     #[inline]
     #[must_use]
     pub fn center(&self) -> f32 {
@@ -121,7 +121,7 @@ mod tests {
             model.gain(10.0, 0.0, 10.0, 1.0) <= 1.0e-6,
             "linear rolls to zero at max distance"
         );
-        // Unbounded linear treats reach as full volume.
+        // 无界的 Linear 把整个可达范围当作满音量。
         assert!((model.gain(4.0, 0.0, -1.0, 1.0) - 1.0).abs() < 1.0e-6);
     }
 
@@ -130,7 +130,7 @@ mod tests {
         assert!((AttenuationModel::Inverse.raw_gain(1.0, 1.0, 0.0) - 1.0).abs() < 1.0e-6);
         let rolled = AttenuationModel::Inverse.raw_gain(3.0, 1.0, 1.0);
         assert!((rolled - 1.0 / 3.0).abs() < 1.0e-6, "1/(1 + r*(d-min))");
-        // Far clamps never lift gain above the base curve.
+        // 远端钳制绝不会把增益抬到基础曲线之上。
         let clamped = AttenuationModel::Inverse.gain(3.0, 1.0, 6.0, 1.0);
         assert!((1.0 / 6.0..=0.5).contains(&clamped));
     }

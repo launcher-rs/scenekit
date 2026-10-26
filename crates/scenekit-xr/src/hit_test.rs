@@ -1,30 +1,30 @@
-//! Real-world hit tests: probe requests and deterministic results.
+//! 真实世界命中测试：探测请求与确定结果。
 
 use alloc::vec::Vec;
 
 use scenekit_math::{Ray3, Vec3};
 
-/// Maximum hit results retained from one probe frame.
+/// 单次探测帧保留的最大命中结果数。
 pub const XR_HIT_MAX_RESULTS: usize = 4;
 
-/// What kind of real-world surface was struck by a probe.
+/// 探测射线击中的真实表面类型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrHitSurface {
-    /// Struck a detected plane (floor, wall, table, ...).
+    /// 击中检测到的平面（地面、墙面、桌面等）。
     Plane,
-    /// Struck a persistent anchor maintained by the runtime.
+    /// 击中运行时维护的持久锚点。
     Anchor,
-    /// Struck a depth-based point cloud mesh or reconstructed surface.
+    /// 击中基于深度的点云网格或重建表面。
     #[default]
     Mesh,
-    /// Hit nothing before the probe's range ran out.
+    /// 在探测射程耗尽前未击中任何物体。
     Missed,
 }
 
 impl XrHitSurface {
-    /// Returns whether a locatable surface was actually struck.
+    /// 返回是否确实击中了可定位的表面。
     #[inline]
     #[must_use]
     pub const fn is_hit(self) -> bool {
@@ -32,27 +32,26 @@ impl XrHitSurface {
     }
 }
 
-/// A probe request against the real world.
+/// 针对真实世界的一次探测请求。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrHitTestProbe {
-    /// Origin of the probe ray in tracking space.
+    /// 探测射线在跟踪空间中的起点。
     pub origin: Vec3,
-    /// Unit-length direction of the probe ray.
+    /// 探测射线的单位方向。
     pub direction: Vec3,
-    /// Maximum travel distance in meters; `0` uses the runtime default.
+    /// 最大行进距离，米；`0` 表示使用运行时默认值。
     pub max_distance: f32,
-    /// Whether detected planes are candidates.
+    /// 检测平面是否作为候选。
     pub request_planes: bool,
-    /// Whether persistent anchors are candidates.
+    /// 持久锚点是否作为候选。
     pub request_anchors: bool,
-    /// Whether detected meshes are candidates.
+    /// 检测网格是否作为候选。
     pub request_meshes: bool,
 }
 
 impl XrHitTestProbe {
-    /// Creates a probe from an unnormalized direction; the direction is
-    /// normalized during construction.
+    /// 由未归一化的方向创建探测；方向会在构造时归一化。
     #[must_use]
     pub fn new(origin: Vec3, direction: Vec3) -> Self {
         Self {
@@ -65,7 +64,7 @@ impl XrHitTestProbe {
         }
     }
 
-    /// Returns the probe with a new range cap in meters.
+    /// 返回设置了新射程上限（米）的探测。
     #[inline]
     #[must_use]
     pub const fn with_max_distance(mut self, meters: f32) -> Self {
@@ -73,7 +72,7 @@ impl XrHitTestProbe {
         self
     }
 
-    /// Returns the probe restricted to the enabled surface kinds.
+    /// 返回仅启用指定表面类型的探测。
     #[inline]
     #[must_use]
     pub const fn with_surfaces(mut self, planes: bool, anchors: bool, meshes: bool) -> Self {
@@ -83,18 +82,17 @@ impl XrHitTestProbe {
         self
     }
 
-    /// Returns the probe's ray.
+    /// 返回探测所用的射线。
     #[inline]
     #[must_use]
     pub fn ray(&self) -> Ray3 {
         Ray3::new(self.origin, self.direction)
     }
 
-    /// Resolves candidate hits against these results, producing a
-    /// distance-sorted, filtered list.
+    /// 依据候选结果解析命中，输出按距离排序并过滤后的列表。
     ///
-    /// Candidate ordering is deterministic: closer hits come first, and
-    /// ties break by surface priority (anchor > plane > mesh).
+    /// 候选顺序是确定的：距离更近的命中在前，并列时按表面优先级
+    /// （锚点 > 平面 > 网格）决出。
     #[must_use]
     pub fn resolve(&self, candidates: &[XrHit]) -> Vec<XrHit> {
         let mut hits: Vec<XrHit> = candidates
@@ -128,20 +126,20 @@ impl XrHitTestProbe {
     }
 }
 
-/// One resolved hit against the real world.
+/// 解析出的单个真实世界命中。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrHit {
-    /// Distance along the probe ray in meters.
+    /// 沿探测射线的距离，米。
     pub distance: f32,
-    /// Surface normal at the hit, tracking space.
+    /// 命中处的表面法线，跟踪空间。
     pub normal: Vec3,
-    /// Kind of surface struck.
+    /// 被击中的表面类型。
     pub surface: XrHitSurface,
 }
 
 impl XrHit {
-    /// Creates a hit from distance and normal.
+    /// 由距离与法线创建命中。
     #[inline]
     #[must_use]
     pub const fn new(distance: f32, normal: Vec3, surface: XrHitSurface) -> Self {
@@ -152,14 +150,14 @@ impl XrHit {
         }
     }
 
-    /// World-space hit position given the probe.
+    /// 给定探测时命中点的世界位置。
     #[inline]
     #[must_use]
     pub fn position(&self, probe: &XrHitTestProbe) -> Vec3 {
         probe.origin + probe.direction * self.distance
     }
 
-    /// Surface priority for deterministic tie-breaks: anchor > plane > mesh.
+    /// 用于确定性决出并列的表面优先级：锚点 > 平面 > 网格。
     #[inline]
     #[must_use]
     pub const fn rank(&self) -> f32 {
@@ -172,8 +170,8 @@ impl XrHit {
     }
 }
 
-/// `Vec3::normalize` is `core`-stable, but zero vectors must not propagate
-/// NaNs into probes; this clamps to `-Z` instead, mirroring runtimes.
+/// `Vec3::normalize` 在 `core` 中已稳定，但零向量会把 NaN 传播进探测；
+/// 这里改为钳制到 `-Z`，与运行时的做法一致。
 #[inline]
 #[must_use]
 fn normalize_direction(direction: Vec3) -> Vec3 {

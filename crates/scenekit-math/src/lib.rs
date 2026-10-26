@@ -34,9 +34,9 @@ pub(crate) fn clamp(value: f32, min: f32, max: f32) -> f32 {
     value.max(min).min(max)
 }
 
-/// Portable `f32` intrinsics (`sqrt`, trig, inverse trig, cube root) with
-/// `libm`/`std`/fallback selection. Preferred public path for scenekit crates
-/// that must stay `no_std`-friendly.
+/// 可移植的 `f32` 内部函数（`sqrt`、三角、反三角、立方根），带有
+/// `libm`/`std`/回退 的选择。对于必须保持 `no_std` 友好的 scenekit crate，
+/// 这是首选的公开路径。
 pub mod float;
 
 // Legacy crate-internal paths (e.g. `use crate::{cos, sin}`) keep resolving.

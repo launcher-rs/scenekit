@@ -1,32 +1,32 @@
-//! Estimated ambient lighting the runtime blends against real light.
+//! 运行时依据真实光照估算出的环境光。
 
 use scenekit_math::Vec3;
 
-/// How detailed the runtime's light estimate is.
+/// 运行时光照估算的精细程度。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrLightEstimationMode {
-    /// No estimation is running.
+    /// 未运行任何估算。
     #[default]
     Off,
-    /// Only a single ambient intensity/color scalar is published.
+    /// 仅发布单个环境光强度/颜色标量。
     AmbientOnly,
-    /// Ambient plus a directional estimate (sun or brightest pane).
+    /// 环境光加方向估算（太阳或最亮的窗面）。
     AmbientWithDirection,
-    /// Ambient plus spherical harmonic coefficients.
+    /// 环境光加球谐系数。
     SphericalHarmonics,
 }
 
 impl XrLightEstimationMode {
-    /// Returns whether the runtime is publishing estimates right now.
+    /// 返回运行时当前是否在发布估算值。
     #[inline]
     #[must_use]
     pub const fn is_active(self) -> bool {
         !matches!(self, Self::Off)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -39,25 +39,25 @@ impl XrLightEstimationMode {
     }
 }
 
-/// One estimated lighting frame published while a session is active.
+/// 会话活跃期间发布的一帧光照估算。
 ///
-/// Applications push `color`/`intensity` straight into `AmbientLight`
-/// parameters and the optional `direction` into a sun light.
+/// 应用可直接把 `color`/`intensity` 写入 `AmbientLight` 参数，并把可选的
+/// `direction` 用于太阳平行光。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrAmbientEstimate {
-    /// Linear-space estimated ambient color.
+    /// 线性空间的估算环境色。
     pub color: Vec3,
-    /// Scene intensity in `0..=1`.
+    /// 场景强度，取值 `0..=1`。
     pub intensity: f32,
-    /// Optional dominant-light direction in tracking space, normalized.
+    /// 可选的主光源方向，跟踪空间，已归一化。
     pub direction: Option<Vec3>,
-    /// Detail mode that produced this estimate.
+    /// 产生该估算的精细模式。
     pub mode: XrLightEstimationMode,
 }
 
 impl XrAmbientEstimate {
-    /// Creates an ambient-only estimate from a color and intensity.
+    /// 由颜色与强度创建仅含环境光的估算。
     #[inline]
     #[must_use]
     pub fn ambient(color: Vec3, intensity: f32) -> Self {
@@ -69,7 +69,7 @@ impl XrAmbientEstimate {
         }
     }
 
-    /// Creates a light estimate with a dominant direction.
+    /// 创建带主光源方向的光照估算。
     #[must_use]
     pub fn with_direction(mut self, direction: Vec3) -> Self {
         if direction.length_squared() <= 1.0e-12 {
@@ -84,14 +84,14 @@ impl XrAmbientEstimate {
         self
     }
 
-    /// Attenuated color renderers want: `color * intensity`.
+    /// 渲染器想要的衰减颜色：`color * intensity`。
     #[inline]
     #[must_use]
     pub fn linear_color(&self) -> Vec3 {
         self.color * self.intensity
     }
 
-    /// Luminance proxy used for HUD contrast decisions.
+    /// 用于 HUD 对比度判断的亮度近似值。
     #[inline]
     #[must_use]
     pub fn luminance(&self) -> f32 {
@@ -99,8 +99,8 @@ impl XrAmbientEstimate {
         0.2126 * rgb.x + 0.7152 * rgb.y + 0.0722 * rgb.z
     }
 
-    /// Eases `self` toward `toward`'s estimate by `t`; keeps the richer
-    /// detail mode and only swaps direction when fully converged.
+    /// 以 `t` 把 `self` 缓动向 `toward` 的估算；保留更精细的模式，只在完全
+    /// 收敛时才替换方向。
     #[must_use]
     pub fn lerp(self, toward: &Self, t: f32) -> Self {
         let t = t.clamp(0.0, 1.0);
@@ -128,10 +128,10 @@ impl Default for XrAmbientEstimate {
     }
 }
 
-/// Public alias so applications accept either estimate type.
+/// 公开别名，便于应用接受任意一种估算类型。
 pub type XrLightEstimate = XrAmbientEstimate;
 
-/// Clamps negative or non-finite color channels into safe linear range.
+/// 把为负或非有限的颜色通道钳制到安全的线性范围。
 #[inline]
 #[must_use]
 fn sanitize_color(color: Vec3) -> Vec3 {
@@ -142,7 +142,7 @@ fn sanitize_color(color: Vec3) -> Vec3 {
     )
 }
 
-/// Per-channel sanitizer: `NaN`/`Inf` collapse to white, negatives clamp.
+/// 逐通道清理：`NaN`/`Inf` 归为白色，负值钳到 0。
 #[inline]
 #[must_use]
 fn sanitize_channel(channel: f32) -> f32 {
@@ -193,7 +193,7 @@ mod tests {
         let mid = a.lerp(&b, 0.5);
         assert!((mid.intensity - 0.5).abs() < 1e-6);
         assert!((mid.color.x - 0.5).abs() < 1e-6);
-        // Mode always tracks the richer estimate.
+        // 模式始终跟随更精细的那个估算。
         let rich = b.with_direction(Vec3::X);
         let poor = a.lerp(&rich, 0.4);
         assert_eq!(poor.mode, XrLightEstimationMode::AmbientWithDirection);

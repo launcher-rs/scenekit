@@ -1,34 +1,33 @@
-//! XR controller input mapping (scenekit v1.9).
+//! XR 控制器输入映射（scenekit v1.9）。
 //!
-//! The [`XrControllerInput`] snapshot mirrors the WebXR `xr-standard`
-//! interaction profile: an analog trigger, an analog squeeze grip, a
-//! thumbstick with a pressable center, a trackpad, and the A/B/thumbrest
-//! buttons. For native OpenXR targets the same vocabulary applies and the
-//! host runtime copies values across.
+//! [`XrControllerInput`] 快照对应 WebXR 的 `xr-standard`
+//! 交互配置：一个模拟扳机、一个模拟挤压握把、一个带可按压中心的摇杆、
+//! 一个触控板，以及 A/B/拇指托 按钮。对原生 OpenXR 目标，同样的词汇适用，
+//! 宿主运行时会把值拷贝过来。
 //!
-//! Hand-side vocabulary lives here so both `scenekit-input` and
-//! `scenekit-xr` share it without crate duplication.
+//! 手部侧的词汇放在这里，使 `scenekit-input` 和
+//! `scenekit-xr` 无需 crate 重复即可共享。
 
-/// Maximum XR controllers tracked without allocating: one per hand.
+/// 无需分配即可跟踪的最大 XR 控制器数量：每只手一个。
 pub const MAX_XR_CONTROLLERS: usize = 2;
 
-/// Analog threshold above which an XR controller input counts as pressed.
+/// XR 控制器输入被视为已按压的模拟量阈值。
 pub const XR_PRESS_THRESHOLD: f32 = 0.5;
 
-/// Which hand an XR controller is held in.
+/// XR 控制器握在哪只手中。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrHand {
-    /// The left-hand controller, slot `0`.
+    /// 左手控制器，槽位 `0`。
     #[default]
     Left,
-    /// The right-hand controller, slot `1`.
+    /// 右手控制器，槽位 `1`。
     Right,
 }
 
 impl XrHand {
-    /// Returns the dense slot index (`0` for left, `1` for right).
+    /// 返回稠密的槽位索引（左为 `0`，右为 `1`）。
     #[inline]
     #[must_use]
     pub const fn index(self) -> usize {
@@ -38,14 +37,14 @@ impl XrHand {
         }
     }
 
-    /// Returns whether this hand is the left hand.
+    /// 返回这只手是否为左手。
     #[inline]
     #[must_use]
     pub const fn is_left(self) -> bool {
         matches!(self, Self::Left)
     }
 
-    /// Returns the opposite hand.
+    /// 返回相反的手。
     #[inline]
     #[must_use]
     pub const fn other(self) -> Self {
@@ -55,7 +54,7 @@ impl XrHand {
         }
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短人类可读标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -66,29 +65,29 @@ impl XrHand {
     }
 }
 
-/// Per-frame tracking quality reported for an XR input source.
+/// 为一个 XR 输入源报告的每帧跟踪质量。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrTrackingStatus {
-    /// Pose is stale or hidden; do not trust the transform.
+    /// 位姿过期或隐藏；不要信任变换。
     #[default]
     Untracked,
-    /// Pose is valid but jitter-estimated (rarely used by runtimes).
+    /// 位姿有效但为抖动估计（运行时很少使用）。
     Approximate,
-    /// Pose is directly tracked this frame.
+    /// 位姿本帧被直接跟踪。
     Tracked,
 }
 
 impl XrTrackingStatus {
-    /// Returns whether the pose should be consumed this frame.
+    /// 返回本帧是否应消费该位姿。
     #[inline]
     #[must_use]
     pub const fn is_usable(self) -> bool {
         !matches!(self, Self::Untracked)
     }
 
-    /// Returns a short human-readable label used by inspector tooling.
+    /// 返回供 inspector 工具使用的简短人类可读标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -100,43 +99,43 @@ impl XrTrackingStatus {
     }
 }
 
-/// Value snapshot for one XR controller, mirroring the WebXR
-/// `xr-standard` interaction profile.
+/// 单个 XR 控制器的值快照，对应 WebXR 的 `xr-standard`
+/// 交互配置。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrControllerInput {
-    /// Which hand this controller belongs to.
+    /// 此控制器所属的手。
     pub hand: XrHand,
-    /// Whether the controller is currently connected.
+    /// 控制器当前是否已连接。
     pub connected: bool,
-    /// Tracking quality for this frame's pose.
+    /// 本帧位姿的跟踪质量。
     pub tracking: XrTrackingStatus,
-    /// Analog trigger `0..=1` (button `0` in `xr-standard`).
+    /// 模拟扳机 `0..=1`（`xr-standard` 中的按钮 `0`）。
     pub trigger: f32,
-    /// Analog squeeze/grip `0..=1` (button `1`).
+    /// 模拟挤压/握把 `0..=1`（按钮 `1`）。
     pub squeeze: f32,
-    /// Trackpad `X` axis `-1..=1` (axis `2`), `NaN` when absent.
+    /// 触控板 `X` 轴 `-1..=1`（轴 `2`），缺失时为 `NaN`。
     pub trackpad_x: f32,
-    /// Trackpad `Y` axis `-1..=1` (axis `3`), `NaN` when absent.
+    /// 触控板 `Y` 轴 `-1..=1`（轴 `3`），缺失时为 `NaN`。
     pub trackpad_y: f32,
-    /// Thumbstick `X` axis `-1..=1` (axis `0`).
+    /// 摇杆 `X` 轴 `-1..=1`（轴 `0`）。
     pub thumbstick_x: f32,
-    /// Thumbstick `Y` axis `-1..=1` (axis `1`).
+    /// 摇杆 `Y` 轴 `-1..=1`（轴 `1`）。
     pub thumbstick_y: f32,
-    /// Trackpad pressed state (button `2`).
+    /// 触控板按下状态（按钮 `2`）。
     pub trackpad_pressed: bool,
-    /// Thumbstick pressed state (button `3`).
+    /// 摇杆按下状态（按钮 `3`）。
     pub thumbstick_pressed: bool,
-    /// A/x-button pressed state (button `4`).
+    /// A/x 按钮按下状态（按钮 `4`）。
     pub button_a: bool,
-    /// B/y-button pressed state (button `5`).
+    /// B/y 按钮按下状态（按钮 `5`）。
     pub button_b: bool,
-    /// Thumbrest touch state (button `6`).
+    /// 拇指托触碰状态（按钮 `6`）。
     pub thumbrest_touched: bool,
 }
 
 impl XrControllerInput {
-    /// Creates an empty controller input for `hand`.
+    /// 为 `hand` 创建一个空的控制器输入。
     #[inline]
     #[must_use]
     pub const fn new(hand: XrHand) -> Self {
@@ -158,33 +157,33 @@ impl XrControllerInput {
         }
     }
 
-    /// Returns whether the analog trigger crosses [`XR_PRESS_THRESHOLD`].
+    /// 返回模拟扳机是否越过 [`XR_PRESS_THRESHOLD`]。
     #[inline]
     #[must_use]
     pub fn trigger_pressed(&self) -> bool {
         self.connected && self.trigger >= XR_PRESS_THRESHOLD
     }
 
-    /// Returns whether the analog squeeze crosses [`XR_PRESS_THRESHOLD`].
+    /// 返回模拟挤压是否越过 [`XR_PRESS_THRESHOLD`]。
     #[inline]
     #[must_use]
     pub fn squeeze_pressed(&self) -> bool {
         self.connected && self.squeeze >= XR_PRESS_THRESHOLD
     }
 
-    /// Applies a dead zone in `0..1` to both thumbstick axes.
+    /// 对两个摇杆轴施加 `0..1` 范围内的死区。
     #[inline]
     pub fn apply_thumbstick_dead_zone(&mut self, dead_zone: f32) {
         self.thumbstick_x = dead_zone_axis(self.thumbstick_x, dead_zone);
         self.thumbstick_y = dead_zone_axis(self.thumbstick_y, dead_zone);
     }
 
-    /// Fills this snapshot from a WebXR `xr-standard` gamepad payload.
+    /// 从 WebXR 的 `xr-standard` 手柄数据填充此快照。
     ///
-    /// `buttons` indexes follow the profile order: `0` trigger, `1`
-    /// squeeze, `2` trackpad, `3` thumbstick, `4` A/x, `5` B/y,
-    /// `6` thumbrest, where each entry is `(value, pressed)`. Missing
-    /// entries fall back to released values.
+    /// `buttons` 的索引遵循配置顺序：`0` 扳机、`1`
+    /// 挤压、`2` 触控板、`3` 摇杆、`4` A/x、`5` B/y、
+    /// `6` 拇指托，其中每一项为 `(value, pressed)`。缺失的
+    /// 项回退为释放值。
     pub fn from_xr_standard(
         &mut self,
         connected: bool,
@@ -216,7 +215,7 @@ impl XrControllerInput {
     }
 }
 
-/// Fixed-slot container for the two handed XR controller inputs.
+/// 两只手的 XR 控制器输入的固定槽位容器。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrControllerInputs {
@@ -224,7 +223,7 @@ pub struct XrControllerInputs {
 }
 
 impl XrControllerInputs {
-    /// Creates an empty pair of controller inputs.
+    /// 创建一对空的控制器输入。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
@@ -236,21 +235,21 @@ impl XrControllerInputs {
         }
     }
 
-    /// Returns the input snapshot for `hand`.
+    /// 返回 `hand` 的输入快照。
     #[inline]
     #[must_use]
     pub fn get(&self, hand: XrHand) -> &XrControllerInput {
         &self.slots[hand.index()]
     }
 
-    /// Returns the mutable input snapshot for `hand`.
+    /// 返回 `hand` 的可变输入快照。
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, hand: XrHand) -> &mut XrControllerInput {
         &mut self.slots[hand.index()]
     }
 
-    /// Returns how many slots currently report as connected.
+    /// 返回当前报告为已连接的槽位数量。
     #[inline]
     #[must_use]
     pub const fn connected(&self) -> usize {
@@ -263,8 +262,8 @@ impl XrControllerInputs {
         }
         count
     }
-    /// Marks both slots disconnected and untracked, preserving analog
-    /// values so host runtimes can smooth transitions.
+    /// 将两个槽位标记为断开且未跟踪，保留模拟量值，以便宿主运行时
+    /// 平滑过渡。
     #[inline]
     pub fn reset(&mut self) {
         for slot in &mut self.slots {
@@ -274,7 +273,7 @@ impl XrControllerInputs {
     }
 }
 
-/// Applies a symmetric dead zone to one axis value.
+/// 对单个轴值施加对称死区。
 #[inline]
 #[must_use]
 fn dead_zone_axis(axis: f32, dead_zone: f32) -> f32 {

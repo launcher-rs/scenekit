@@ -1,25 +1,24 @@
-//! Deterministic particle RNG.
+//! 确定性粒子 RNG。
 //!
-//! Particle simulation must be reproducible: the same emitter configuration,
-//! seed, and tick sequence must produce the same particles. scenekit therefore
-//! ships its own `xorshift64*` generator instead of depending on `rand`.
-//! The generator is `no_std`-safe and costs one multiply and two shifts.
+//! 粒子模拟必须可复现：相同的发射器配置、种子和步进序列必须产生相同的
+//! 粒子。因此 scenekit 自带 `xorshift64*` 生成器，而不依赖 `rand`。
+//! 该生成器对 `no_std` 安全，成本仅为一次乘法和两次移位。
 
-/// Deterministic `xorshift64*` generator for particle spawning.
+/// 用于粒子生成的确定性 `xorshift64*` 生成器。
 ///
-/// A zero seed is folded to one so every seed produces a valid stream.
+/// 零种子会被折叠为 1，使每个种子都能产生有效流。
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DeterministicRng(u64);
 
 impl DeterministicRng {
-    /// Creates a generator from a non-zero-folded seed.
+    /// 由非零折叠的种子创建生成器。
     #[inline]
     pub const fn new(seed: u64) -> Self {
         Self(if seed == 0 { 1 } else { seed })
     }
 
-    /// Returns the next raw 64-bit value.
+    /// 返回下一个原始 64 位值。
     #[inline]
     pub fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
@@ -30,22 +29,22 @@ impl DeterministicRng {
         x.wrapping_mul(0x2545_f491_4f6c_dd1d)
     }
 
-    /// Returns the next value in `[0, 1)`.
+    /// 返回 `[0, 1)` 范围内的下一个值。
     ///
-    /// Takes the high 24 bits, which keeps the float conversion exact.
+    /// 取高 24 位，从而保持浮点转换精确。
     #[inline]
     pub fn next_f32(&mut self) -> f32 {
         let bits = self.next_u64() >> 40;
         (bits as f64 / 16_777_216.0) as f32
     }
 
-    /// Returns a scalar in `[min, max)`.
+    /// 返回 `[min, max)` 范围内的标量。
     #[inline]
     pub fn range(&mut self, min: f32, max: f32) -> f32 {
         min + (max - min) * self.next_f32()
     }
 
-    /// Returns a uniformly distributed unit-length direction.
+    /// 返回均匀分布的单位长度方向。
     #[inline]
     pub fn unit_vector(&mut self) -> scenekit_math::Vec3 {
         use scenekit_math::Vec3;
@@ -57,7 +56,7 @@ impl DeterministicRng {
         Vec3::new(radial * cos(azimuth), z, radial * sin(azimuth))
     }
 
-    /// Returns a vector inside the unit sphere, uniform by volume.
+    /// 返回单位球内的向量，按体积均匀分布。
     #[inline]
     pub fn inside_unit_sphere(&mut self) -> scenekit_math::Vec3 {
         use scenekit_math::float::cbrt;

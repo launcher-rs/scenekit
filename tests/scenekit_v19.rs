@@ -352,10 +352,7 @@ fn sensor_groups_filter_and_sensors_never_resolve() {
     let hit = world
         .cast_ray(Ray3::new(Vec3::new(0.0, 5.0, 0.0), -Vec3::Y), 50.0)
         .expect("something is hit from above");
-    assert!(
-        hit.normal.y != 0.0,
-        "vertical rays return vertical normals"
-    );
+    assert!(hit.normal.y != 0.0, "vertical rays return vertical normals");
     world.step(1.0 / 60.0);
     let overlaps = world.overlap_sphere(Vec3::new(0.0, 2.0, 0.0), 0.1);
     assert!(

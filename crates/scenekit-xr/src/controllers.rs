@@ -1,20 +1,20 @@
-//! Tracked controller poses and the fixed two-slot controller bay.
+//! 控制器跟踪姿态与定容量的双槽控制器架。
 
 use scenekit_input::{XrHand, XrTrackingStatus};
 use scenekit_math::{Quat, Transform, Vec3};
 
-/// A tracked 6DoF pose: position plus orientation in tracking space.
+/// 跟踪到的 6DoF 姿态：跟踪空间中的位置与朝向。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrPose {
-    /// Position in the session's reference space.
+    /// 会话参考空间中的位置。
     pub position: Vec3,
-    /// Orientation around the tracking origin.
+    /// 相对跟踪原点的朝向。
     pub orientation: Quat,
 }
 
 impl XrPose {
-    /// Creates a pose from position and orientation.
+    /// 由位置与朝向创建姿态。
     #[inline]
     #[must_use]
     pub const fn new(position: Vec3, orientation: Quat) -> Self {
@@ -24,21 +24,21 @@ impl XrPose {
         }
     }
 
-    /// Creates a translation-only pose with identity orientation.
+    /// 创建仅平移、朝向为单位四元数的姿态。
     #[inline]
     #[must_use]
     pub fn from_position(position: Vec3) -> Self {
         Self::new(position, Quat::IDENTITY)
     }
 
-    /// Returns the pose as a scene `Transform`.
+    /// 将姿态转换为场景用的 `Transform`。
     #[inline]
     #[must_use]
     pub const fn to_transform(self) -> Transform {
         Transform::new(self.position, self.orientation, Vec3::ONE)
     }
 
-    /// Interpolates toward `rhs` by `t` using lerp + slerp.
+    /// 用 lerp 加 slerp 向 `rhs` 插值 `t`。
     #[inline]
     #[must_use]
     pub fn lerp(self, rhs: Self, t: f32) -> Self {
@@ -48,28 +48,28 @@ impl XrPose {
         }
     }
 
-    /// Moves a point from pose-local space to tracking space.
+    /// 把点从姿态局部空间变换到跟踪空间。
     #[inline]
     #[must_use]
     pub fn transform_point(self, point: Vec3) -> Vec3 {
         self.orientation * point + self.position
     }
 
-    /// Gaze direction after orientation.
+    /// 朝向对应的注视方向。
     #[inline]
     #[must_use]
     pub fn forward(self) -> Vec3 {
         self.orientation * Vec3::NEG_Z
     }
 
-    /// Right axis after orientation.
+    /// 朝向对应的右轴。
     #[inline]
     #[must_use]
     pub fn right(self) -> Vec3 {
         self.orientation * Vec3::X
     }
 
-    /// Up axis after orientation.
+    /// 朝向对应的上轴。
     #[inline]
     #[must_use]
     pub fn up(self) -> Vec3 {
@@ -77,20 +77,20 @@ impl XrPose {
     }
 }
 
-/// Which transform an XR input source exposes.
+/// XR 输入源所暴露的变换类型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrSpace {
-    /// The aiming ray origin; keypoints map to `pointer` space.
+    /// 瞄准射线的起点；关键点映射到 `pointer` 空间。
     #[default]
     TargetRay,
-    /// The hand holding the controller; grip content anchors here.
+    /// 握持控制器的手；握持内容挂接在此处。
     Grip,
 }
 
 impl XrSpace {
-    /// Returns whether the space is used for holding rendered props.
+    /// 返回该空间是否用于挂载握持的渲染道具。
     #[inline]
     #[must_use]
     pub const fn is_grip(self) -> bool {
@@ -98,30 +98,29 @@ impl XrSpace {
     }
 }
 
-/// One tracked controller: pose, motion, and tracking quality.
+/// 单个跟踪到的控制器：姿态、运动与跟踪质量。
 ///
-/// Button and axis values stay in `scenekit-input`'s `XrControllerInput`;
-/// pairing happens in application frame code so neither crate duplicates
-/// the other's vocabulary.
+/// 按键与轴的值仍由 `scenekit-input` 的 `XrControllerInput` 承载；配对
+/// 发生在应用的逐帧代码里，因此两个 crate 都不会重复对方的词汇表。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrController {
-    /// Which hand the controller is in.
+    /// 控制器所在的左手或右手。
     pub hand: XrHand,
-    /// Pointer-ray pose, `XrSpace::TargetRay` semantics.
+    /// 指针射线姿态，语义为 `XrSpace::TargetRay`。
     pub pointer: XrPose,
-    /// Grip pose, `XrSpace::Grip` semantics.
+    /// 握持姿态，语义为 `XrSpace::Grip`。
     pub grip: XrPose,
-    /// Linear velocity in m/s in tracking space.
+    /// 跟踪空间中的线速度，m/s。
     pub linear_velocity: Vec3,
-    /// Angular velocity in rad/s around each tracking axis.
+    /// 绕各跟踪轴的角速度，rad/s。
     pub angular_velocity: Vec3,
-    /// Pose quality reported this frame.
+    /// 本帧上报的姿态质量。
     pub tracking: XrTrackingStatus,
 }
 
 impl XrController {
-    /// Creates a controller for `hand` at identity pose.
+    /// 为 `hand` 创建处于单位姿态的控制器。
     #[inline]
     #[must_use]
     pub fn idle(hand: XrHand) -> Self {
@@ -135,12 +134,10 @@ impl XrController {
         }
     }
 
-    /// Updates the controller's pointer and grip poses for this frame.
+    /// 更新控制器本帧的指针姿态与握持姿态。
     ///
-    /// Grip pose is derived from the pointer pose by rotating the grip
-    /// backwards along the ray and mirroring it so held content paints
-    /// into the hand, the deterministic fallback runtimes use when they
-    /// only publish target-ray space.
+    /// 握持姿态由指针姿态推导：沿射线向后旋转并镜像，使握持内容贴合到手部。
+    /// 当运行时只发布 target-ray 空间时，就用这套确定性的回退算法。
     #[must_use]
     pub fn with_pose(mut self, pose: XrPose, tracking: XrTrackingStatus) -> Self {
         self.pointer = pose;
@@ -153,7 +150,7 @@ impl XrController {
         self
     }
 
-    /// Returns the pose for `space`.
+    /// 返回 `space` 对应的姿态。
     #[inline]
     #[must_use]
     pub const fn pose(&self, space: XrSpace) -> &XrPose {
@@ -163,14 +160,14 @@ impl XrController {
         }
     }
 
-    /// Returns whether this controller's pose is trustworthy this frame.
+    /// 返回本帧该控制器的姿态是否可信。
     #[inline]
     #[must_use]
     pub const fn is_tracking(&self) -> bool {
         self.tracking.is_usable()
     }
 
-    /// Predicts the pointer pose `dt` seconds ahead using current velocity.
+    /// 用当前速度预测 `dt` 秒之后的指针姿态。
     #[must_use]
     pub fn predicted_pose(&self, dt: f32) -> XrPose {
         let dt = dt.clamp(0.0, 0.25);
@@ -188,7 +185,7 @@ impl XrController {
     }
 }
 
-/// Fixed two-slot bay keyed by hand; the pose side of the XR frame loop.
+/// 按手别索引的定容量双槽架；XR 帧循环中负责姿态的一侧。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrControllerBay {
@@ -196,7 +193,7 @@ pub struct XrControllerBay {
 }
 
 impl XrControllerBay {
-    /// Creates a bay with both hands idle.
+    /// 创建双手均处于空闲状态的控制器架。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
@@ -208,27 +205,27 @@ impl XrControllerBay {
         }
     }
 
-    /// Returns the controller for `hand`.
+    /// 返回 `hand` 的控制器。
     #[inline]
     #[must_use]
     pub fn get(&self, hand: XrHand) -> &XrController {
         &self.slots[hand.index()]
     }
 
-    /// Returns the mutable controller for `hand`.
+    /// 返回 `hand` 的可变控制器。
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, hand: XrHand) -> &mut XrController {
         &mut self.slots[hand.index()]
     }
 
-    /// Replaces the pose for `hand`, mirroring scenekit-input's reset flow.
+    /// 替换 `hand` 的姿态，流程与 scenekit-input 的重置一致。
     #[inline]
     pub fn update(&mut self, hand: XrHand, pose: XrPose, tracking: XrTrackingStatus) {
         self.slots[hand.index()] = self.slots[hand.index()].with_pose(pose, tracking);
     }
 
-    /// Returns the aiming ray of `hand` as `(origin, direction)`.
+    /// 以 `(origin, direction)` 形式返回 `hand` 的瞄准射线。
     #[inline]
     #[must_use]
     pub fn aim_ray(&self, hand: XrHand) -> (Vec3, Vec3) {
@@ -236,7 +233,7 @@ impl XrControllerBay {
         (pose.position, pose.forward())
     }
 
-    /// Returns the number of slots currently publishing usable poses.
+    /// 返回当前正在发布可用姿态的槽位数量。
     #[inline]
     #[must_use]
     pub const fn tracked(&self) -> usize {
@@ -250,7 +247,7 @@ impl XrControllerBay {
         count
     }
 
-    /// Marks every slot untracked without touching analog input state.
+    /// 将全部槽位置为未跟踪，不改动模拟量输入状态。
     #[inline]
     pub fn reset(&mut self) {
         for hand in [XrHand::Left, XrHand::Right] {

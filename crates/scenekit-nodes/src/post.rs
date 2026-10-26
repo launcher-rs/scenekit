@@ -6,44 +6,42 @@ use crate::graph::{NodeDiagnostic, ShaderGraph, ShaderNodeId};
 use crate::node::{NodeInput, ShaderNodeKind, Stage, ToneMapKind};
 use crate::value::{NodeValue, NodeValueKind};
 
-/// Post parameter slots consumed by the bundled presets and exposed by the
-/// WGSL/GLSL backends as `values0`/`values1` (`[f32; 8]` total). Hosts drive
-/// these knobs per frame through the post parameter uniform.
+/// 内置预设使用的后处理参数槽位，WGSL/GLSL 后端将其暴露为
+/// `values0`/`values1`（合计 `[f32; 8]`）。宿主每帧通过后处理参数 uniform
+/// 驱动这些旋钮。
 pub mod slots {
-    /// Vignette strength (`0`..`1`, higher darkens more).
+    /// 暗角强度（`0`..`1`，数值越大越暗）。
     pub const VIGNETTE_STRENGTH: u8 = 0;
-    /// Desaturation amount (`0`..`1`).
+    /// 去饱和量（`0`..`1`）。
     pub const DESATURATE_AMOUNT: u8 = 0;
-    /// Posterize level count (integer `>= 2`).
+    /// 色调分离的档数（整数 `>= 2`）。
     pub const POSTERIZE_LEVELS: u8 = 0;
-    /// Pixelation grid size (integer `>= 2`).
+    /// 像素化网格尺寸（整数 `>= 2`）。
     pub const PIXELATE_GRID: u8 = 0;
-    /// Color-grade saturation multiplier.
+    /// 调色的饱和度乘数。
     pub const GRADE_SATURATION: u8 = 0;
-    /// Color-grade brightness multiplier.
+    /// 调色的亮度乘数。
     pub const GRADE_BRIGHTNESS: u8 = 1;
-    /// Color-grade contrast multiplier (1.0 = unchanged).
+    /// 调色的对比度乘数（1.0 为保持不变）。
     pub const GRADE_CONTRAST: u8 = 2;
 }
 
-/// A full-screen node graph bound to the scenekit post pass contract: the
-/// source texture is sampled at `v_uv`, dynamic tuning arrives through the
-/// 8-float `PostParam` block, and the output color is returned as `vec4`.
+/// 绑定到 scenekit 后处理通道约定的全屏节点图：在 `v_uv` 处采样源纹理，
+/// 动态调节量经 8 个 float 的 `PostParam` 块传入，输出颜色以 `vec4` 返回。
 ///
-/// Every bundled preset validates for [`Stage::Post`]; custom graphs do the
-/// same via [`PostNodeEffect::validate`]. Unlike material graphs, post
-/// graphs cannot read scene uniforms or material textures — dynamic values
-/// come through `PostParam` slots, which the host fills every frame.
+/// 每个内置预设都能通过 [`Stage::Post`] 校验；自定义图经
+/// [`PostNodeEffect::validate`] 做同样校验。与材质图不同，后处理图无法读取场景
+/// uniform 或材质纹理——动态值经 `PostParam` 槽位传入，由宿主每帧填写。
 ///
-/// # Example
+/// # 示例
 /// ```
 /// use scenekit_nodes::{slots, PostNodeEffect};
 ///
 /// let mut effect = PostNodeEffect::vignette();
 /// assert!(effect.validate().is_empty());
 /// assert_eq!(effect.name(), "vignette");
-/// // Effect strength is driven at draw time through slot 0:
-/// let strength = slots::VIGNETTE_STRENGTH; // index 0 of the [f32; 8] block
+/// // 效果强度在绘制时通过槽位 0 驱动：
+/// let strength = slots::VIGNETTE_STRENGTH; // [f32; 8] 块中的索引 0
 /// assert!(strength < 8);
 /// ```
 #[derive(Clone, Debug, PartialEq)]
@@ -54,7 +52,7 @@ pub struct PostNodeEffect {
 }
 
 impl PostNodeEffect {
-    /// Creates a post effect from a validated graph.
+    /// 由已校验的图创建后处理效果。
     #[must_use]
     pub fn new(name: impl Into<String>, graph: ShaderGraph) -> Self {
         Self {
@@ -63,37 +61,37 @@ impl PostNodeEffect {
         }
     }
 
-    /// Sets the effect name.
+    /// 设置效果名称。
     #[must_use]
     pub fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = name.into();
         self
     }
 
-    /// Returns the effect name.
+    /// 返回效果名称。
     #[inline]
     pub fn name(&self) -> &str {
         &self.name
     }
 
-    /// Returns the graph.
+    /// 返回图。
     #[inline]
     pub fn graph(&self) -> &ShaderGraph {
         &self.graph
     }
 
-    /// Returns the mutable graph (re-validate after edits).
+    /// 返回可变图（编辑后需重新校验）。
     #[inline]
     pub fn graph_mut(&mut self) -> &mut ShaderGraph {
         &mut self.graph
     }
 
-    /// Validates the graph for the post stage.
+    /// 为后处理阶段校验图。
     pub fn validate(&self) -> Vec<NodeDiagnostic> {
         self.graph.validate(Stage::Post)
     }
 
-    /// Identity effect: the source frame passes through untouched.
+    /// 恒等效果：源画面原样通过。
     #[must_use]
     pub fn passthrough() -> Self {
         let mut graph = ShaderGraph::new();
@@ -102,7 +100,7 @@ impl PostNodeEffect {
         Self::new("passthrough", graph)
     }
 
-    /// Radial darkening. `PostParam(0)` is the strength in `0..=1`.
+    /// 径向变暗。`PostParam(0)` 是 `0..=1` 内的强度。
     #[must_use]
     pub fn vignette() -> Self {
         let mut graph = ShaderGraph::new();
@@ -133,7 +131,7 @@ impl PostNodeEffect {
         Self::new("vignette", graph)
     }
 
-    /// Luma-preserved desaturation. `PostParam(0)` is the amount in `0..=1`.
+    /// 保留亮度的去饱和。`PostParam(0)` 是 `0..=1` 内的用量。
     #[must_use]
     pub fn desaturate() -> Self {
         let mut graph = ShaderGraph::new();
@@ -157,7 +155,7 @@ impl PostNodeEffect {
         Self::new("desaturate", graph)
     }
 
-    /// Quantized color bands. `PostParam(0)` is the level count `>= 2`.
+    /// 量化色带。`PostParam(0)` 是档数 `>= 2`。
     #[must_use]
     pub fn posterize() -> Self {
         let mut graph = ShaderGraph::new();
@@ -171,7 +169,7 @@ impl PostNodeEffect {
         Self::new("posterize", graph)
     }
 
-    /// Blocky pixelation. `PostParam(0)` is the grid size `>= 2`.
+    /// 块状像素化。`PostParam(0)` 是网格尺寸 `>= 2`。
     #[must_use]
     pub fn pixelate() -> Self {
         let mut graph = ShaderGraph::new();
@@ -185,9 +183,9 @@ impl PostNodeEffect {
         Self::new("pixelate", graph)
     }
 
-    /// Saturation, brightness, and contrast grade:
-    /// `PostParam(0)` saturation, `PostParam(1)` brightness, `PostParam(2)`
-    /// contrast (all multipliers, 1.0 = unchanged).
+    /// 饱和度、亮度与对比度调色：
+    /// `PostParam(0)` 饱和度、`PostParam(1)` 亮度、`PostParam(2)` 对比度
+    /// （均为乘数，1.0 表示不变）。
     #[must_use]
     pub fn color_grade() -> Self {
         let mut graph = ShaderGraph::new();
@@ -239,7 +237,7 @@ impl PostNodeEffect {
         Self::new("color_grade", graph)
     }
 
-    /// Baked exposure tone map; the factor is part of the graph identity.
+    /// 烘焙好曝光量的色调映射；该系数属于图标识的一部分。
     #[must_use]
     pub fn exposure(exposure: f32) -> Self {
         let mut graph = ShaderGraph::new();
@@ -253,18 +251,18 @@ impl PostNodeEffect {
     }
 }
 
-/// Samples the post source through `PostSource(PostUv)`.
+/// 经 `PostSource(PostUv)` 采样后处理源。
 fn base_source(graph: &mut ShaderGraph) -> ShaderNodeId {
     let uv = graph.push(ShaderNodeKind::PostUv);
     graph.chain(ShaderNodeKind::PostSource, uv)
 }
 
-/// Wraps a node id as a node input.
+/// 把节点 id 包装为节点输入。
 fn node(id: ShaderNodeId) -> NodeInput {
     NodeInput::Node(id)
 }
 
-/// Builds an inline constant input.
+/// 构造内联常量输入。
 fn value(value: NodeValue) -> NodeInput {
     NodeInput::Value(value)
 }

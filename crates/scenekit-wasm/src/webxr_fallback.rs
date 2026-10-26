@@ -1,42 +1,41 @@
-//! WebXR runtime fallback planning.
+//! WebXR 运行时回退规划。
 //!
-//! When `navigator.xr` is missing, cannot grant the session, or the user
-//! denies the permission prompt, the front-end still needs a deterministic
-//! presentation decision plus an emulated headset rig so demos remain
-//! usable. This module turns a session-request outcome into a CPU plan;
-//! browser glue owns the actual runtime probing and DOM wiring.
+//! 当 `navigator.xr` 缺失、无法授予会话，或用户在权限提示中拒绝时，前端仍需
+//! 一个确定性的呈现决策以及一套模拟的头盔相机装置，演示才能继续可用。本模块把
+//! 会话请求的结果转换成 CPU 侧方案；真正的运行时探测与 DOM 接线由浏览器胶水层
+//! 负责。
 
 use scenekit_camera::{XrCameraRig, XrEyeProjection};
 use scenekit_math::{Quat, Transform, Vec3};
 use scenekit_xr::XrPose;
 
-/// Presentation decision after the browser runtime probe.
+/// 浏览器运行时探测之后的呈现决策。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum WebXrFallbackPlan {
-    /// A live runtime granted the session; scenekit-xr plans drive frames.
+    /// 存活的运行时已授予会话；由 scenekit-xr 计划驱动各帧。
     #[default]
     RuntimeGranted,
-    /// No runtime: the canvas keeps rendering with a desktop camera and
-    /// an emulated controller bay fed from keyboard/pointer input.
+    /// 没有运行时：画布继续用桌面相机渲染，并提供一个由键盘/指针输入驱动的
+    /// 模拟控制器停靠位。
     EmulatedDesktop,
 }
 
 impl WebXrFallbackPlan {
-    /// Whether the pipeline should stream both immersive eye channels.
+    /// 管线是否应推送两条沉浸式眼部通道。
     #[inline]
     #[must_use]
     pub const fn immersive(self) -> bool {
         matches!(self, Self::RuntimeGranted)
     }
 
-    /// Whether an emulated controller should mirror the desktop cursor.
+    /// 模拟控制器是否应镜像桌面光标。
     #[inline]
     #[must_use]
     pub const fn emulated_controller(self) -> bool {
         matches!(self, Self::EmulatedDesktop)
     }
 
-    /// Visible label for the loader toast.
+    /// 加载提示气泡上显示的标签。
     #[inline]
     #[must_use]
     pub const fn label(self) -> &'static str {
@@ -47,12 +46,10 @@ impl WebXrFallbackPlan {
     }
 }
 
-/// Resolves the presentation plan for a session request outcome.
+/// 依据会话请求的结果解析对应的呈现方案。
 ///
-/// `granted` mirrors `navigator.xr.requestSession(...)`: granted requests
-/// stream immersive presentation, everything else falls back to the
-/// deterministic desktop emulation so a missing runtime never blocks the
-/// demo from rendering.
+/// `granted` 对应 `navigator.xr.requestSession(...)`：已授予的请求走沉浸式呈现，
+/// 其余情况一律退回确定性的桌面模拟，因此缺失运行时绝不会阻塞演示渲染。
 #[inline]
 #[must_use]
 pub const fn webxr_fallback_plan(granted: bool) -> WebXrFallbackPlan {
@@ -63,12 +60,10 @@ pub const fn webxr_fallback_plan(granted: bool) -> WebXrFallbackPlan {
     }
 }
 
-/// Builds the emulated desk headset rig used when no runtime granted the
-/// session.
+/// 构建没有运行时授予会话时使用的模拟桌面头盔相机装置。
 ///
-/// The head parks standing desk height 2.4 m back from the origin looking
-/// down `-Z` at the scene center; both eyes share the given projection
-/// with the headset-standard 64 mm separation.
+/// 头部停在站姿桌面高度、距原点 2.4 m 处，沿 `-Z` 看向场景中心；双眼共用给定的
+/// 投影，并采用头盔标准的 64 mm 瞳距。
 #[must_use]
 pub fn emulated_headset_rig(projection: XrEyeProjection) -> XrCameraRig {
     XrCameraRig::new()
@@ -81,8 +76,8 @@ pub fn emulated_headset_rig(projection: XrEyeProjection) -> XrCameraRig {
         .with_eye_separation(0.064)
 }
 
-/// Emulated right-hand controller pose for the fallback bay: one arm's
-/// length down-forward from the head along the head's own axes.
+/// 回退停靠位上模拟的右手控制器姿态：沿头部自身轴向，从头部向前下方伸出约一条
+/// 手臂的长度。
 #[must_use]
 pub fn emulated_controller_pose(head: &Transform) -> XrPose {
     let forward = head.rotation.mul_vec3(Vec3::NEG_Z);

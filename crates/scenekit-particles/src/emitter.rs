@@ -1,4 +1,4 @@
-//! Emitter configuration: where particles appear and with what base state.
+//! 发射器配置：粒子出现在哪里，以及以怎样的初始状态出现。
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -11,30 +11,29 @@ use crate::modules::ParticleModifier;
 use crate::particle::Particle;
 use crate::rng::DeterministicRng;
 
-/// Spawn volume shapes.
+/// 生成体积的形状。
 ///
-/// Shapes only affect the spawn *position* selection; velocities come from
-/// the emitter's direction plus optional radial spread.
+/// 形状只影响生成*位置*的选择；速度来自发射器方向加上可选的径向散布。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum EmissionShape {
-    /// All particles appear at the emitter origin.
+    /// 所有粒子都出现在发射器原点。
     Point,
-    /// Particles appear uniformly inside a sphere of the given radius.
+    /// 粒子均匀出现在给定半径的球体内。
     Sphere {
-        /// Sphere radius in world units.
+        /// 球体半径（世界单位）。
         radius: f32,
     },
-    /// Particles appear uniformly inside an axis-aligned box.
+    /// 粒子均匀出现在轴对齐盒子内。
     Box {
-        /// Half extents in world units.
+        /// 半长（世界单位）。
         half_extents: Vec3,
     },
-    /// Particles appear inside a cone opening along the emitter direction.
+    /// 粒子出现在沿发射器方向张开的圆锥内。
     Cone {
-        /// Base radius at the emitter origin.
+        /// 发射器原点处的底面半径。
         radius: f32,
-        /// Cone height along the emission direction.
+        /// 沿发射方向的高。
         height: f32,
     },
 }
@@ -46,42 +45,41 @@ impl Default for EmissionShape {
     }
 }
 
-/// Base spawn configuration for one particle effect.
+/// 单个粒子效果的初始生成配置。
 ///
-/// Not `Clone` — modifier stacks carry boxed trait objects; rebuild from a
-/// descriptor or keep the emitter owned inside a [`crate::ParticleSystem`].
+/// 不是 `Clone` —— 修改器栈携带装箱的 trait 对象；请从描述符重建，或将
+/// 发射器作为 [`crate::ParticleSystem`] 的所有物保留。
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ParticleEmitter {
-    /// Emitter origin in the system's space.
+    /// 发射器原点在系统空间中的位置。
     pub origin: Vec3,
-    /// Spawn volume.
+    /// 生成体积。
     pub shape: EmissionShape,
-    /// Preferred emission direction (cone axis, velocity bias).
+    /// 首选发射方向（圆锥轴、速度偏置）。
     pub direction: Vec3,
-    /// Base spawn color, linear rgba.
+    /// 初始生成颜色，线性 rgba。
     pub color: Color,
-    /// Base world-space half-extent at spawn.
+    /// 生成时的初始世界空间半长。
     pub size: f32,
-    /// Base spin in radians per second at spawn.
+    /// 生成时的初始旋转速度（弧度每秒）。
     pub spin: f32,
-    /// Emission rate in particles per second; `0` spawns only bursts.
+    /// 发射速率（粒子每秒）；`0` 表示仅产生爆发。
     pub rate: f32,
-    /// Inclusive lifetime range in seconds sampled per particle.
+    /// 每个粒子采样的闭区间寿命范围（秒）。
     pub lifetime_range: (f32, f32),
-    /// Initial speed range along the emission direction, sampled per particle.
+    /// 沿发射方向的初始速度范围，每个粒子采样。
     pub speed_range: (f32, f32),
-    /// Random velocity spread applied around the direction.
+    /// 围绕方向施加的随机速度散布。
     pub spread: f32,
-    /// Modifier modules applied to every spawned particle.
+    /// 应用于每个生成粒子的修改器模块。
     #[cfg_attr(feature = "serde", serde(skip))]
     pub modifiers: Vec<Box<dyn ParticleModifier>>,
 }
 
 impl ParticleEmitter {
-    /// Creates a point emitter with sane defaults.
+    /// 以合理的默认值创建一个点发射器。
     ///
-    /// Rate is 64 particles per second at a 0.5–1.5 s lifetime, spawning
-    /// upward from the origin.
+    /// 发射速率为每秒 64 个粒子，寿命 0.5–1.5 秒，从原点向上生成。
     #[inline]
     pub fn new() -> Self {
         Self {
@@ -99,90 +97,90 @@ impl ParticleEmitter {
         }
     }
 
-    /// Returns the emitter with a different origin.
+    /// 返回改变原点的发射器。
     #[inline]
     pub const fn at(mut self, origin: Vec3) -> Self {
         self.origin = origin;
         self
     }
 
-    /// Returns the emitter with a different spawn shape.
+    /// 返回改变生成形状的发射器。
     #[inline]
     pub const fn with_shape(mut self, shape: EmissionShape) -> Self {
         self.shape = shape;
         self
     }
 
-    /// Returns the emitter with a different direction.
+    /// 返回改变方向的发射器。
     #[inline]
     pub const fn toward(mut self, direction: Vec3) -> Self {
         self.direction = direction;
         self
     }
 
-    /// Returns the emitter with a different base color.
+    /// 返回改变初始颜色的发射器。
     #[inline]
     pub const fn with_color(mut self, color: Color) -> Self {
         self.color = color;
         self
     }
 
-    /// Returns the emitter with a different base size.
+    /// 返回改变初始尺寸的发射器。
     #[inline]
     pub const fn with_size(mut self, size: f32) -> Self {
         self.size = size;
         self
     }
 
-    /// Returns the emitter with a different spin rate.
+    /// 返回改变旋转速度的发射器。
     #[inline]
     pub const fn with_spin(mut self, spin: f32) -> Self {
         self.spin = spin;
         self
     }
 
-    /// Returns the emitter with a different emission rate.
+    /// 返回改变发射速率的发射器。
     #[inline]
     pub const fn with_rate(mut self, rate: f32) -> Self {
         self.rate = rate;
         self
     }
 
-    /// Returns the emitter with a different lifetime range.
+    /// 返回改变寿命范围的发射器。
     #[inline]
     pub const fn with_lifetime(mut self, min: f32, max: f32) -> Self {
         self.lifetime_range = (min, max);
         self
     }
 
-    /// Returns the emitter with a different speed range.
+    /// 返回改变速度范围的发射器。
     #[inline]
     pub const fn with_speed(mut self, min: f32, max: f32) -> Self {
         self.speed_range = (min, max);
         self
     }
 
-    /// Returns the emitter with a different velocity spread (radians).
+    /// 返回改变速度散布（弧度）的发射器。
     #[inline]
     pub const fn with_spread(mut self, spread: f32) -> Self {
         self.spread = spread;
         self
     }
 
-    /// Attaches one modifier module.
+    /// 附加一个修改器模块。
     #[inline]
     pub fn with_modifier(mut self, modifier: impl ParticleModifier + 'static) -> Self {
         self.modifiers.push(Box::new(modifier));
         self
     }
 
-    /// Unused range loans for config formatters.
+    /// 供配置格式化器使用的未用寿命范围借用。
     #[inline]
     pub fn lifetime_range(&self) -> (f32, f32) {
         self.lifetime_range
     }
 
-    /// Samples one spawn position according to the emission shape.
+    /// 按照发射形状采样一个生成位置。
     pub fn sample_position(&self, rng: &mut DeterministicRng) -> Vec3 {
         let offset = match self.shape {
             EmissionShape::Point => Vec3::ZERO,
@@ -206,7 +204,7 @@ impl ParticleEmitter {
         self.origin + offset
     }
 
-    /// Builds a particle from the emitter state.
+    /// 根据发射器状态构建一个粒子。
     #[must_use]
     pub fn spawn(&self, rng: &mut DeterministicRng) -> Particle {
         let position = self.sample_position(rng);

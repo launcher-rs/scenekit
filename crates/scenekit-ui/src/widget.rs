@@ -2,19 +2,18 @@ use alloc::string::String;
 
 use scenekit_math::Vec2;
 
-/// Largest characters retained by a [`SmallTextBuffer`].
+/// [`SmallTextBuffer`] 保留的最大字符数。
 pub const TEXT_BUFFER_CAP: usize = 48;
 
-/// Largest widget ids tracked by one [`FocusChain`].
+/// 单个 [`FocusChain`] 跟踪的最大控件 id 数。
 pub const FOCUS_CHAIN_MAX: usize = 8;
 
-/// Default numeric step for [`Slider`] drags.
+/// [`Slider`] 拖拽的默认数值步长。
 pub const SLIDER_DEFAULT_STEP: f32 = 0.01;
 
-/// Identifier of a tool widget inside one overlay/panel.
+/// 某个叠加层/面板内工具控件的标识。
 ///
-/// Hosts allocate them per-app; the UI layer only ever compares ids, so a
-/// plain `u16` keeps the copies free.
+/// 宿主按应用为其分配；UI 层只比较 id，因此普通的 `u16` 就让拷贝保持零成本。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WidgetId(pub u16);
@@ -23,11 +22,10 @@ impl WidgetId {
     pub const FIRST: Self = Self(0);
 }
 
-/// Input-driven widget transition returned by edits.
+/// 编辑所返回的、由输入驱动的控件状态转换。
 ///
-/// Editors log these with replay-friendly semantics: `Button::press` yields
-/// `Pressed` only on the inactive-to-active edge, so held inputs never spam
-/// the history log to death.
+/// 编辑器以利于重放的语义记录它们：`Button::press` 仅在由未激活转为激活的
+/// 边沿产生 `Pressed`，因此长按输入绝不会把历史记录刷屏。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum WidgetEvent {
@@ -38,7 +36,7 @@ pub enum WidgetEvent {
     Submitted,
 }
 
-/// Latched switch state.
+/// 锁定的开关状态。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Toggle {
@@ -49,17 +47,17 @@ impl Toggle {
     pub const OFF: Self = Self { on: false };
     pub const ON: Self = Self { on: true };
 
-    /// Flip state, returning the resulting edge for history/telemetry logs.
+    /// 翻转状态，返回由此产生的边沿以供历史/遥测日志。
     pub fn flip(&mut self) -> WidgetEvent {
         self.on = !self.on;
         WidgetEvent::Toggled(self.on)
     }
 }
 
-/// Momentary button: state, not release timing.
+/// 瞬时按钮：记录状态而非释放时机。
 ///
-/// `press`/`release` mirror pointer down/up so overlay hosts can drive them
-/// from raw pointer events without their own bookkeeping.
+/// `press`/`release` 对应指针的按下/抬起，因此叠加层宿主可直接用原始指针事件
+/// 驱动它们，无需自行记账。
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Button {
@@ -67,8 +65,8 @@ pub struct Button {
 }
 
 impl Button {
-    /// Press from inactive state; `Some(Pressed)` only on the edge, `None`
-    /// while already held so key-repeat never floods history logs.
+    /// 从未激活状态按下；仅在边沿返回 `Some(Pressed)`，若已按住则返回 `None`，
+    /// 因此按键重复绝不会淹没历史记录。
     pub fn press(&mut self) -> Option<WidgetEvent> {
         if self.held {
             None
@@ -78,16 +76,16 @@ impl Button {
         }
     }
 
-    /// Pointer released over/next to the widget.
+    /// 指针在控件上方/附近抬起。
     pub fn release(&mut self) {
         self.held = false;
     }
 }
 
-/// Numeric slider with snap-to-step, drag state, and clamped math.
+/// 带吸附步长、拖拽状态与钳制运算的数值滑块。
 ///
-/// All math is allocation free; `set_ratio`/`nudge` are the only mutation
-/// paths so every input source records the same determinism-relevant value.
+/// 所有运算都无分配；`set_ratio`/`nudge` 是仅有的两条变更路径，
+/// 因此每个输入源记录的都是同一与确定性相关的值。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Slider {
@@ -99,7 +97,7 @@ pub struct Slider {
 }
 
 impl Slider {
-    /// Slider over `[min, max]` clamped to a finite span with [`SLIDER_DEFAULT_STEP`].
+    /// 跨越 `[min, max]` 的滑块，钳制为有限跨度，默认步长为 [`SLIDER_DEFAULT_STEP`]。
     pub fn new(min: f32, max: f32) -> Self {
         let (min, max) = if min < max { (min, max) } else { (max, min) };
         Self {
@@ -111,11 +109,10 @@ impl Slider {
         }
     }
 
-    /// Snap an arbitrary value onto the step grid inside `[min, max]`.
+    /// 把任意值吸附到 `[min, max]` 内的步长网格上。
     ///
-    /// Rounding happens without `f32::round`, which is unavailable in
-    /// `no_std`: the value is clamped first, so the step index is a plain
-    /// non-negative `as u32` truncation (`+ 0.5` emulates round-half-up).
+    /// 取整不借助 `f32::round`（在 `no_std` 下不可用）：值先被钳制，
+    /// 因此步长索引就是一次简单的非负 `as u32` 截断（`+ 0.5` 模拟四舍五入）。
     pub fn snap(&self, value: f32) -> f32 {
         let value = value.clamp(self.min, self.max);
         let span = self.max - self.min;
@@ -130,25 +127,24 @@ impl Slider {
         (self.min + steps as f32 * step).min(self.max)
     }
 
-    /// Snap a pointer position into the scalar range by dividing it against
-    /// the slider's on-screen rect (host composes the rect; the math stays
-    /// axis-agnostic with a single scalar `length`).
+    /// 通过把指针位置除以滑块在屏幕上的长度，将其吸附到标量范围内
+    /// （矩形由宿主合成；运算与轴无关，只用一个标量 `length`）。
     pub fn from_ratio(&mut self, ratio: f32) -> WidgetEvent {
         self.value = self.snap(self.min + ratio.clamp(0.0, 1.0) * (self.max - self.min));
         WidgetEvent::Dragged(self.value)
     }
 
-    /// Move the value by whole steps (keyboard), clamped into `[min, max]`.
+    /// 按整数步长移动数值（键盘），钳制到 `[min, max]`。
     pub fn nudge(&mut self, steps: f32) -> WidgetEvent {
         self.value = self.snap((self.value + steps * self.step).clamp(self.min, self.max));
         WidgetEvent::Dragged(self.value)
     }
 }
 
-/// Fixed-capacity text entry buffer.
+/// 固定容量的文本输入缓冲区。
 ///
-/// Bounded by [`TEXT_BUFFER_CAP`] so a runaway paste in an inspector row can
-/// never push the overlay out of its frame budget.
+/// 受 [`TEXT_BUFFER_CAP`] 限制，因此检查器行中失控的粘贴绝不会把叠加层
+/// 挤出其帧预算。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SmallTextBuffer {
@@ -157,12 +153,12 @@ pub struct SmallTextBuffer {
 }
 
 impl SmallTextBuffer {
-    /// Empty buffer with [`TEXT_BUFFER_CAP`] capacity.
+    /// 容量为 [`TEXT_BUFFER_CAP`] 的空缓冲区。
     pub fn new() -> Self {
         Self::with_capacity(TEXT_BUFFER_CAP)
     }
 
-    /// Empty buffer with a custom cap.
+    /// 自定义上限的空缓冲区。
     pub fn with_capacity(cap: usize) -> Self {
         Self {
             text: String::with_capacity(cap.min(TEXT_BUFFER_CAP)),
@@ -170,12 +166,12 @@ impl SmallTextBuffer {
         }
     }
 
-    /// Current text (never a copy; hosts read directly for cheap rendering).
+    /// 当前文本（绝非拷贝；宿主直接读取以廉价渲染）。
     pub fn text(&self) -> &str {
         &self.text
     }
 
-    /// Append characters, dropping the rest when the cap is hit.
+    /// 追加字符，触及上限时丢弃其余。
     pub fn push_str(&mut self, text: &str) -> WidgetEvent {
         for ch in text.chars() {
             if self.text.chars().count() >= self.cap {
@@ -186,13 +182,13 @@ impl SmallTextBuffer {
         WidgetEvent::Typed
     }
 
-    /// Delete the trailing grapheme (backspace emulation).
+    /// 删除末尾的字素（模拟退格）。
     pub fn pop(&mut self) -> WidgetEvent {
         self.text.pop();
         WidgetEvent::Typed
     }
 
-    /// Wipe the buffer.
+    /// 清空缓冲区。
     pub fn clear(&mut self) {
         self.text.clear();
     }
@@ -204,31 +200,30 @@ impl Default for SmallTextBuffer {
     }
 }
 
-/// RGBA color preview chip.
+/// RGBA 颜色预览色块。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorSwatch {
-    /// Red/green/blue/alpha bytes, straight through to host rendering.
+    /// 红/绿/蓝/alpha 字节，直接透传给宿主渲染。
     pub rgba: [u8; 4],
 }
 
 impl ColorSwatch {
-    /// Unclamped bytes straight from editor color pickers.
+    /// 直接来自编辑器颜色选择器的未钳制字节。
     pub const fn from_rgba(rgba: [u8; 4]) -> Self {
         Self { rgba }
     }
 
-    /// Linear-space float color for hosts already ambi-light aware.
+    /// 供已感知环境光的宿主使用的线性空间浮点颜色。
     ///
-    /// Components arrive in `[0,1]` linear space; the alpha byte is the last
-    /// lane.
+    /// 各分量以 `[0,1]` 线性空间传入；alpha 字节是最后一个通道。
     pub fn from_linear(r: f32, g: f32, b: f32, a: f32) -> Self {
         Self {
             rgba: [to_byte(r), to_byte(g), to_byte(b), to_byte(a)],
         }
     }
 
-    /// `#RRGGBBAA` for HTML/web overlays.
+    /// 供 HTML/web 叠加层使用的 `#RRGGBBAA`。
     pub fn hex(&self) -> String {
         let [r, g, b, a] = self.rgba;
         alloc::format!("#{r:02X}{g:02X}{b:02X}{a:02X}")
@@ -243,11 +238,10 @@ fn to_byte(linear: f32) -> u8 {
     }
 }
 
-/// Focus-order bookkeeping for keyboard navigation across tool widgets.
+/// 跨工具控件键盘导航的焦点顺序记账。
 ///
-/// `next`/`prev` cycle within the registered order only: focus never escapes
-/// the chain so scripted demos can't accidentally re-target after the host
-/// closes a panel.
+/// `next`/`prev` 只在已注册的顺序内循环：焦点绝不逃出链条，
+/// 因此脚本化演示不会在宿主关闭面板后意外地重新选定目标。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FocusChain {
@@ -256,7 +250,7 @@ pub struct FocusChain {
 }
 
 impl FocusChain {
-    /// Empty chain.
+    /// 空链。
     pub const fn new() -> Self {
         Self {
             order: [None; FOCUS_CHAIN_MAX],
@@ -264,30 +258,30 @@ impl FocusChain {
         }
     }
 
-    /// Register (or overwrite) one slot in the chain.
+    /// 在链中登记（或覆写）一个槽位。
     pub fn register(&mut self, index: usize, id: WidgetId) {
         if index < FOCUS_CHAIN_MAX {
             self.order[index] = Some(id);
         }
     }
 
-    /// Wipe the chain (all panels closed).
+    /// 清空链（所有面板都已关闭）。
     pub fn clear(&mut self) {
         self.order = [None; FOCUS_CHAIN_MAX];
         self.index = 0;
     }
 
-    /// Currently focused widget, if any slot is filled.
+    /// 当前聚焦的控件，若有槽位被填充。
     pub fn focused(&self) -> Option<WidgetId> {
         self.order[self.index]
     }
 
-    /// Advance (and wrap) focus within the chain.
+    /// 在链内前移焦点（并回绕）。
     pub fn focus_next(&mut self) -> Option<WidgetId> {
         self.cycle(1)
     }
 
-    /// Retreat (and wrap) focus within the chain.
+    /// 在链内后退焦点（并回绕）。
     pub fn focus_prev(&mut self) -> Option<WidgetId> {
         self.cycle(-1)
     }
@@ -312,11 +306,10 @@ impl Default for FocusChain {
     }
 }
 
-/// Hit-test helper: rectangle containment check a host calls before
-/// forwarding pointer events into a widget.
+/// 命中测试辅助函数：宿主在把指针事件转发进控件之前调用的矩形包含检查。
 ///
-/// Reuses rectangle containment so panels, sliders, and swatches all use one
-/// identical deterministic rule (left/top inclusive, right/bottom exclusive).
+/// 复用矩形包含逻辑，使面板、滑块和色块都使用同一条确定性规则
+/// （含左/上、不含右/下）。
 pub fn widget_hit(point: Vec2, rect_min: Vec2, rect_size: Vec2) -> bool {
     let hx = rect_min.x <= point.x && point.x < rect_min.x + rect_size.x;
     let hy = rect_min.y <= point.y && point.y < rect_min.y + rect_size.y;

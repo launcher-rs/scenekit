@@ -3,23 +3,23 @@ use core::hash::{Hash, Hasher};
 
 use scenekit_math::{Vec2, Vec3, Vec4};
 
-/// Floating-point node value types produced by shader nodes.
+/// 着色器节点产出的浮点节点值类型。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum NodeValueKind {
-    /// 32-bit float.
+    /// 32 位浮点数。
     #[default]
     Float,
-    /// Two-component vector.
+    /// 双分量向量。
     Vec2,
-    /// Three-component vector.
+    /// 三分量向量。
     Vec3,
-    /// Four-component vector.
+    /// 四分量向量。
     Vec4,
 }
 
 impl NodeValueKind {
-    /// Returns the WGSL type name.
+    /// 返回 WGSL 类型名。
     #[inline]
     pub const fn wgsl_type(self) -> &'static str {
         match self {
@@ -30,7 +30,7 @@ impl NodeValueKind {
         }
     }
 
-    /// Returns the GLSL ES type name.
+    /// 返回 GLSL ES 类型名。
     #[inline]
     pub const fn glsl_type(self) -> &'static str {
         match self {
@@ -41,7 +41,7 @@ impl NodeValueKind {
         }
     }
 
-    /// Returns the number of scalar components.
+    /// 返回标量分量的数量。
     #[inline]
     pub const fn components(self) -> usize {
         match self {
@@ -52,7 +52,7 @@ impl NodeValueKind {
         }
     }
 
-    /// Returns whether this type is a scalar.
+    /// 返回该类型是否为标量。
     #[inline]
     pub const fn is_float(self) -> bool {
         matches!(self, Self::Float)
@@ -65,21 +65,20 @@ impl fmt::Display for NodeValueKind {
     }
 }
 
-/// Inline constant value carried directly by a node or node input.
+/// 由节点或节点输入直接携带的内联常量值。
 ///
-/// Float payloads are compared and hashed by their bit patterns so identical
-/// constants (including `NaN` and signed zero) merge deterministically in
-/// common-subexpression elimination.
+/// float 载荷按位模式比较与哈希，因此相同的常量（包括 `NaN` 与带符号零）
+/// 能在公共子表达式消除中确定性地合并。
 #[derive(Clone, Copy, Debug)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum NodeValue {
-    /// Scalar constant.
+    /// 标量常量。
     Float(f32),
-    /// Two-component constant.
+    /// 双分量常量。
     Vec2(Vec2),
-    /// Three-component constant.
+    /// 三分量常量。
     Vec3(Vec3),
-    /// Four-component constant.
+    /// 四分量常量。
     Vec4(Vec4),
 }
 
@@ -100,25 +99,25 @@ impl Hash for NodeValue {
 }
 
 impl NodeValue {
-    /// Creates a scalar constant.
+    /// 创建标量常量。
     #[inline]
     pub const fn float(value: f32) -> Self {
         Self::Float(value)
     }
 
-    /// Creates a three-component constant from linear RGB components.
+    /// 由线性 RGB 分量创建三分量常量。
     #[inline]
     pub const fn rgb(r: f32, g: f32, b: f32) -> Self {
         Self::Vec3(Vec3::new(r, g, b))
     }
 
-    /// Creates a four-component constant.
+    /// 创建四分量常量。
     #[inline]
     pub const fn vec4(values: Vec4) -> Self {
         Self::Vec4(values)
     }
 
-    /// Creates an all-`value` constant of `kind`.
+    /// 创建 `kind` 类型、各分量均为 `value` 的常量。
     #[inline]
     pub fn splat(kind: NodeValueKind, value: f32) -> Self {
         match kind {
@@ -129,7 +128,7 @@ impl NodeValue {
         }
     }
 
-    /// Returns the value type.
+    /// 返回值类型。
     #[inline]
     pub const fn kind(&self) -> NodeValueKind {
         match self {
@@ -140,7 +139,7 @@ impl NodeValue {
         }
     }
 
-    /// Returns the bit pattern used for equality and hashing.
+    /// 返回用于相等比较与哈希的位模式。
     #[inline]
     pub(crate) const fn bit_pattern(&self) -> [u32; 4] {
         match self {
@@ -156,7 +155,7 @@ impl NodeValue {
         }
     }
 
-    /// Returns the scalar at `index`, or `None` past the component count.
+    /// 返回 `index` 处的标量；超出分量数量时返回 `None`。
     #[inline]
     pub(crate) fn component(&self, index: usize) -> Option<f32> {
         match self {
@@ -183,7 +182,7 @@ impl NodeValue {
         }
     }
 
-    /// Returns a copy with the scalar broadcast into `kind`'s components.
+    /// 返回把标量广播到 `kind` 各分量后的副本。
     #[inline]
     pub fn broadcast(self, kind: NodeValueKind) -> Self {
         if self.kind() == kind {

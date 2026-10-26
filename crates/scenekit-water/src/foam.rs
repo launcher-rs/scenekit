@@ -1,23 +1,21 @@
-//! Foam masks for wave crests and shorelines.
+//! 波峰与岸线的泡沫遮罩。
 
 use alloc::vec::Vec;
 
-/// Foam band parameters shared between the CPU crest evaluation and the
-/// water WGSL.
+/// 在 CPU 波峰求值与水面 WGSL 之间共享的泡沫带参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FoamParams {
-    /// Crest factor above which foam starts (`0..=1`).
+    /// 泡沫开始出现的波峰系数阈值（`0..=1`）。
     pub crest_threshold: f32,
-    /// How sharply foam reaches full coverage near the threshold.
+    /// 接近阈值时泡沫达到完全覆盖的锐利程度。
     pub edge_sharpness: f32,
-    /// Scalar texture noise/scale tint multiplied into the final mask; `0`
-    /// selects a uniform mask.
+    /// 乘入最终遮罩的标量噪声/缩放色调；`0` 表示均匀遮罩。
     pub pattern_scale: f32,
 }
 
 impl FoamParams {
-    /// A moderate shoreline foam preset.
+    /// 中等程度的岸线泡沫预设。
     #[inline]
     #[must_use]
     pub const fn shoreline() -> Self {
@@ -28,7 +26,7 @@ impl FoamParams {
         }
     }
 
-    /// Returns parameters with a custom crest threshold.
+    /// 返回带有自定义波峰阈值的参数。
     #[inline]
     #[must_use]
     pub fn with_threshold(mut self, crest_threshold: f32) -> Self {
@@ -36,10 +34,10 @@ impl FoamParams {
         self
     }
 
-    /// Maps a raw crest factor `0..=1` onto foam coverage `0..=1`.
+    /// 将原始波峰系数 `0..=1` 映射为泡沫覆盖率 `0..=1`。
     ///
-    /// Uses a deterministic smoothstep across `edge_sharpness` around the
-    /// crest threshold so coverage growth matches the WGSL mask exactly.
+    /// 在波峰阈值附近按 `edge_sharpness` 使用确定性 smoothstep，
+    /// 使覆盖率增长与 WGSL 遮罩完全一致。
     #[must_use]
     pub fn mask(&self, crest: f32) -> f32 {
         let crest = crest.clamp(0.0, 1.0);
@@ -48,8 +46,7 @@ impl FoamParams {
         normalized * normalized * (3.0 - 2.0 * normalized)
     }
 
-    /// Sample-masked values for a wave; captures foam tests over many world
-    /// positions without a geometry build.
+    /// 为波形采样遮罩值；无需构建几何即可在许多世界坐标上覆盖泡沫测试。
     #[must_use]
     pub fn masks_over(&self, crest_values: &[f32]) -> Vec<f32> {
         crest_values.iter().map(|crest| self.mask(*crest)).collect()

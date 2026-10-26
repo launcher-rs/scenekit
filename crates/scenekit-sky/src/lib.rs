@@ -1,15 +1,14 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! CPU-side procedural sky systems for scenekit.
+//! scenekit 的程序化天空 CPU 侧系统。
 //!
-//! This crate is the `v1.8.0` sky layer: a procedural Rayleigh/Mie sky
-//! model, sun/-elevation light helpers backed by `scenekit-light`'s
-//! [`scenekit_light::SunLight`], environment-map baking, and grounded skybox
-//! gradients. Evaluation is **GPU-free** — the renderer `environment`
-//! feature packs [`SkyModel`]/[`GroundedSkybox`] state into its WGSL sky
-//! pipeline.
+//! 本 crate 是 `v1.8.0` 天空层：程序化 Rayleigh/Mie 天空模型、
+//! 由 `scenekit-light` 的 [`scenekit_light::SunLight`] 支撑的太阳/高度角光照
+//! 辅助工具、环境贴图烘焙以及接地的天空盒渐变。求算是
+//! **无需 GPU** 的 —— 渲染器的 `environment` 特性将
+//! [`SkyModel`]/[`GroundedSkybox`] 状态打包进其 WGSL 天空管线。
 //!
-//! # Quick start
+//! # 快速上手
 //!
 //! ```rust
 //! use scenekit_sky::{SkyModel, SunPosition, bake_ambient, bake_equirectangular};
@@ -18,30 +17,29 @@
 //! let model = SkyModel::clear_day();
 //! let sun = SunPosition::degrees(32.0, 46.0);
 //!
-//! // Evaluate the dome directly:
+//! // 直接求值天穹：
 //! let glow = model.rgb_at(Vec3::Y, sun.direction());
 //! assert!(glow[2] > glow[0]);
 //!
-//! // Bake for scene lighting + IBL previews:
+//! // 烘焙用于场景光照 + IBL 预览：
 //! let samples = bake_equirectangular(&model, &sun, 8, 8);
 //! let ambient = bake_ambient(&samples, 8, 8);
 //! assert!(ambient.sky.iter().sum::<f32>() > 0.0);
 //! ```
 //!
-//! # Feature flags
+//! # 特性标志
 //!
-//! | Feature | Effect |
+//! | 特性 | 作用 |
 //! |---------|--------|
-//! | `std` (default) | Enables the std allocator path shared workspace-wide |
-//! | `serde` | Serializes sky/sun/grounded-skybox descriptors |
+//! | `std`（默认） | 启用全工作区共享的 std 分配器路径 |
+//! | `serde` | 序列化天空/太阳/接地天空盒描述符 |
 //!
-//! # Renderer and light integration
+//! # 渲染器与光照集成
 //!
-//! [`SunPosition::directional_light`] turns one sun elevation into a
-//! registered-able [`scenekit_light::DirectionalLight`];
-//! `bake_light_probe` produces an `scenekit_light::LightProbe`; and the
-//! renderer `environment` feature samples the same parameters through its
-//! `sky_dome` WGSL pipeline. See docs/api/scenekit-sky.md.
+//! [`SunPosition::directional_light`] 将单一太阳高度角转换为可注册的
+//! [`scenekit_light::DirectionalLight`]；`bake_light_probe` 生成
+//! `scenekit_light::LightProbe`；渲染器的 `environment` 特性通过其 `sky_dome`
+//! WGSL 管线采样相同参数。参见 docs/api/scenekit-sky.md。
 
 extern crate alloc;
 

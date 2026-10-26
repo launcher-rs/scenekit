@@ -1,9 +1,8 @@
-//! The CPU particle simulator and its render batch output.
+//! CPU 粒子模拟器及其渲染批次输出。
 //!
-//! [`ParticleSystem`] owns a compact pool of [`Particle`]s, applies the
-//! emitter rate and bursts, integrates modifier modules, and folds the
-//! survivors into a reusable [`ParticleRenderBatch`]. Simulation is fully
-//! deterministic for a given seed and tick sequence.
+//! [`ParticleSystem`] 持有一块紧凑的 [`Particle`] 池，应用发射器的速率和
+//! 爆发，积分修改器模块，并将存活者折叠成可复用的 [`ParticleRenderBatch`]。
+//! 对给定的种子和步进序列，模拟完全确定。
 
 use alloc::vec::Vec;
 
@@ -14,61 +13,60 @@ use crate::flipbook::FlipbookConfig;
 use crate::particle::Particle;
 use crate::rng::DeterministicRng;
 
-/// Hard ceiling for a single particle system's pool.
+/// 单个粒子系统池的硬性上限。
 ///
-/// The sim runs on the CPU inside the render loop; beyond this floor
-/// authors should shard across systems.
+/// 模拟在渲染循环内的 CPU 上运行；超过此阈值时，作者应将负载拆分到
+/// 多个系统。
 pub const PARTICLE_POOL_LIMIT: usize = 262_144;
 
-/// One render-ready particle folded out of the simulator.
+/// 从模拟器折叠出的一个可渲染粒子。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ParticleRenderItem {
-    /// World-space position.
+    /// 世界空间位置。
     pub position: [f32; 3],
-    /// World-space half-extent of the billboard.
+    /// 公告板的世界空间半长。
     pub size: f32,
-    /// Current tint color, linear rgba.
+    /// 当前色调颜色，线性 rgba。
     pub color: [f32; 4],
-    /// Flipbook uv rect `[u0, v0, u1, v1]`; `[0, 0, 1, 1]` without a grid.
+    /// 翻页动画 uv 矩形 `[u0, v0, u1, v1]`；无网格时为 `[0, 0, 1, 1]`。
     pub uv_rect: [f32; 4],
-    /// Billboard rotation in radians.
+    /// 公告板旋转（弧度）。
     pub rotation: f32,
 }
 
-/// Reusable render output of one particle system.
+/// 单个粒子系统的可复用渲染输出。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ParticleRenderBatch {
-    /// Render items in pool order (stable across frames when nothing dies).
+    /// 按池顺序排列的渲染项（无粒子消亡时跨帧稳定）。
     pub items: Vec<ParticleRenderItem>,
 }
 
 impl ParticleRenderBatch {
-    /// Returns the number of particles in this batch.
+    /// 返回此批次中的粒子数量。
     #[inline]
     pub fn len(&self) -> usize {
         self.items.len()
     }
 
-    /// Returns whether the batch is empty.
+    /// 返回批次是否为空。
     #[inline]
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
 
-    /// Clears the batch while keeping the allocation.
+    /// 清空批次但保留分配。
     #[inline]
     pub fn clear(&mut self) {
         self.items.clear();
     }
 }
 
-/// Deterministic CPU particle system.
+/// 确定性 CPU 粒子系统。
 ///
-/// The system couples one emitter with a fixed pool capacity. `update`
-/// advances the simulation and returns the reusable render batch for the
-/// frame; bursts add immediate particles on top of the rate counter.
+/// 该系统将一个发射器与固定的池容量耦合。`update` 推进模拟并返回本帧
+/// 可复用的渲染批次；爆发在速率计数器之上立即添加粒子。
 #[derive(Debug)]
 pub struct ParticleSystem {
     emitter: ParticleEmitter,
@@ -84,9 +82,9 @@ pub struct ParticleSystem {
 }
 
 impl ParticleSystem {
-    /// Creates a system with the given pool capacity and seed.
+    /// 以给定的池容量和种子创建一个系统。
     ///
-    /// Capacities above [`PARTICLE_POOL_LIMIT`] clamp to the limit.
+    /// 超过 [`PARTICLE_POOL_LIMIT`] 的容量会被钳位到上限。
     pub fn new(emitter: ParticleEmitter, capacity: usize, seed: u64) -> Self {
         let capacity = capacity.min(PARTICLE_POOL_LIMIT);
         Self {
@@ -103,67 +101,67 @@ impl ParticleSystem {
         }
     }
 
-    /// Returns the system emitter.
+    /// 返回系统的发射器。
     #[inline]
     pub fn emitter(&self) -> &ParticleEmitter {
         &self.emitter
     }
 
-    /// Returns a mutable reference to the emitter.
+    /// 返回发射器的可变引用。
     #[inline]
     pub fn emitter_mut(&mut self) -> &mut ParticleEmitter {
         &mut self.emitter
     }
 
-    /// Replaces the emitter entirely.
+    /// 完全替换发射器。
     #[inline]
     pub fn set_emitter(&mut self, emitter: ParticleEmitter) {
         self.emitter = emitter;
     }
 
-    /// Sets the flipbook grid used when emitting uv rects.
+    /// 设置发出 uv 矩形时使用的翻页网格。
     #[inline]
     pub fn set_flipbook(&mut self, config: Option<FlipbookConfig>) {
         self.flipbook = config;
     }
 
-    /// Returns the configured flipbook, if any.
+    /// 返回已配置的翻页动画（若有）。
     #[inline]
     pub fn flipbook(&self) -> Option<&FlipbookConfig> {
         self.flipbook.as_ref()
     }
 
-    /// Returns the pool capacity.
+    /// 返回池容量。
     #[inline]
     pub fn capacity(&self) -> usize {
         self.capacity
     }
 
-    /// Returns the number of alive particles.
+    /// 返回存活粒子的数量。
     #[inline]
     pub fn alive(&self) -> usize {
         self.particles.len()
     }
 
-    /// Returns the peak alive count since creation.
+    /// 返回自创建以来的存活峰值数量。
     #[inline]
     pub fn max_alive(&self) -> usize {
         self.max_alive
     }
 
-    /// Returns the total number of particles spawned since creation.
+    /// 返回自创建以来生成的粒子总数。
     #[inline]
     pub fn total_spawned(&self) -> u64 {
         self.total_spawned
     }
 
-    /// Returns the simulated seconds since creation.
+    /// 返回自创建以来模拟的秒数。
     #[inline]
     pub fn elapsed(&self) -> f32 {
         self.elapsed
     }
 
-    /// Spawns `count` particles immediately (throttled only by capacity).
+    /// 立即生成 `count` 个粒子（仅受容量限流）。
     pub fn spawn_burst(&mut self, count: u32) -> u32 {
         let mut spawned = 0_u32;
         for _ in 0..count {
@@ -176,16 +174,16 @@ impl ParticleSystem {
         spawned
     }
 
-    /// Clears all alive particles and the batch (allocations are kept).
+    /// 清除所有存活粒子和批次（保留分配）。
     pub fn clear(&mut self) {
         self.particles.clear();
         self.batch.clear();
     }
 
-    /// Advances the simulation by `dt` seconds and returns the render batch.
+    /// 将模拟推进 `dt` 秒并返回渲染批次。
     ///
-    /// Falls back for paused frames (`dt <= 0`) and returns the previous
-    /// batch untouched so paused systems keep rendering their last state.
+    /// 对暂停的帧（`dt <= 0`）会退回，并原样返回上一批次，使暂停的
+    /// 系统继续保持其最后状态进行渲染。
     pub fn update(&mut self, dt: f32) -> &ParticleRenderBatch {
         if dt > 0.0 {
             self.elapsed += dt;
@@ -196,25 +194,23 @@ impl ParticleSystem {
         &self.batch
     }
 
-    /// Returns the last render batch without advancing the simulation.
+    /// 返回上一个渲染批次而不推进模拟。
     #[inline]
     pub fn render_batch(&self) -> &ParticleRenderBatch {
         &self.batch
     }
 
-    /// Read-only view over the live simulation pool.
+    /// 对存活模拟池的只读视图。
     ///
-    /// Exists so the renderer's GPU-compute path (scenekit v1.7.0) can seed
-    /// its 48-byte pool layout directly from CPU simulation state without
-    /// exposing the pool for mutation.
+    /// 存在的意义：渲染器的 GPU 计算路径（scenekit v1.7.0）可以直接从
+    /// CPU 模拟状态播种其 48 字节的池布局，而无需暴露池用于修改。
     #[inline]
     pub fn particles(&self) -> &[Particle] {
         &self.particles
     }
 
-    /// Moves the system pool into the emitter's world space such that the
-    /// emitter origin sits at `origin` (convenience for scene-attached
-    /// systems that moved this frame).
+    /// 移动系统的池进入发射器的世界空间，使发射器原点位于 `origin`
+    /// （为随场景移动的系统提供的便捷方法，本帧发生了位移）。
     #[inline]
     pub fn set_origin(&mut self, origin: Vec3) {
         self.emitter.origin = origin;

@@ -1,13 +1,12 @@
-//! CPU-side XR session planning for scenekit.
+//! scenekit 的 CPU 侧 XR 会话规划。
 //!
-//! This crate is the `v1.9.0` XR bridge: session plans that negotiate
-//! Immersive AR/VR features against WebXR and OpenXR runtimes, tracked
-//! controller poses, hand skeletons, hit-test probes, spatial anchors and
-//! detection planes, and estimated lighting that host applications can
-//! apply to scene lights. It is **GPU-free** — no renderer code lives
-//! here; stereo eye views come from `scenekit-camera`'s `XrCameraRig`.
+//! 本 crate 是 `v1.9.0` 的 XR 桥接层：会话计划针对 WebXR 与 OpenXR 运行时
+//! 协商沉浸式 AR/VR feature，并提供控制器跟踪姿态、手部骨骼、命中测试探测、
+//! 空间锚点与检测平面，以及宿主应用可以应用到场景灯光上的光照估算。
+//! 它**不含 GPU 代码** —— 这里没有任何渲染器实现；双眼立体视图来自
+//! `scenekit-camera` 的 `XrCameraRig`。
 //!
-//! # Quick start
+//! # 快速开始
 //!
 //! ```rust
 //! use scenekit_xr::{XrFeatures, XrReferenceSpace, XrSessionPlan, XrSessionState};
@@ -26,13 +25,12 @@
 //! assert!(plan.is_presenting());
 //! ```
 //!
-//! # House rules
+//! # 内部约定
 //!
-//! * Session planning is deterministic CPU state: the same sequence of
-//!   inputs produces the same session state and the same feature snapshot.
-//! * Validation is total: every builder clamps or rejects invalid
-//!   channel/feature combinations, so applications cannot construct a plan
-//!   that an XR runtime would reject at request time.
+//! * 会话规划是确定性的 CPU 状态：同样的输入序列必然得到同样的会话状态
+//!   与同样的 feature 快照。
+//! * 校验是完备的：每个构造器都会钳制或拒绝非法的通道/feature 组合，因此
+//!   应用无法构造出 XR 运行时在请求阶段就会拒绝的计划。
 
 #![cfg_attr(not(feature = "std"), no_std)]
 
@@ -59,11 +57,11 @@ pub use session::{
     XrSessionMode, XrSessionPlan, XrSessionPlanError, XrSessionState,
 };
 
-/// Crate version reported for XR tooling and the wasm inspector.
+/// 供 XR 工具与 wasm inspector 报告的 crate 版本。
 pub const XR_VERSION: &str = "1.10.0";
 
-/// Convenience alias pairing a controller with its current input snapshot.
+/// 便捷别名，把控制器与其当前输入快照配成一对。
 ///
-/// This re-uses `scenekit-input`'s vocabulary without re-exporting it: when
-/// both crates are in scope, `XrHand` resolves to one definition.
+/// 这里复用 `scenekit-input` 的词汇表但不重新导出：两个 crate 同时在作用域
+/// 内时，`XrHand` 也只解析到一个定义。
 pub type XrControllerSnapshot = scenekit_input::XrControllerInput;

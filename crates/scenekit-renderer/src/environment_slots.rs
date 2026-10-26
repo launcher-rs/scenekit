@@ -1,18 +1,15 @@
-//! Environment slots (scenekit v1.8.0 "Terrain, Sky, And Water"), behind the
-//! `environment` feature.
+//! 环境槽位（scenekit v1.8.0 "Terrain, Sky, And Water"），位于
+//! `environment` feature 之后。
 //!
-//! Environment materials (`scenekit-material`'s terrain/sky/water
-//! descriptors) are registered through [`crate::Renderer::register_environment`]
-//! into per-`MaterialId` slots. Each slot carries the pre-packed 128-byte
-//! uniform the WGSL shader consumes, the two bindable textures, and the
-//! renderer-side geometry (user-packed terrain chunk geometry, or an
-//! internally generated sky dome / water patch).
+//! 环境材质（`scenekit-material` 的 terrain/sky/water 描述符）通过
+//! [`crate::Renderer::register_environment`] 注册到每个 `MaterialId` 的槽位中。
+//! 每个槽位携带 WGSL 着色器消费的预打包 128 字节 uniform、两个可绑定纹理，
+//! 以及渲染器端几何体（用户打包的地形区块几何体，或内部生成的天穹/水面片块）。
 //!
-//! Slot uniforms use their own bind-group layout tuple
-//! `[frame @0, object @1, environment @2 (uniform-dynamic + two texture
-//! views + sampler), light @3]`; group 2 is broader than the shared
-//! 64-byte material uniform, so environment draws never mix with the shared
-//! material belt.
+//! 槽位 uniform 使用各自的绑定组布局元组
+//! `[frame @0, object @1, environment @2 (uniform-dynamic + 两个纹理
+//! 视图 + 采样器), light @3]`；group 2 比共享的 64 字节材质 uniform 更宽，
+//! 因此环境绘制绝不会与共享材质带混用。
 
 use scenekit_core::TextureId;
 use scenekit_math::{Aabb, Vec3};
@@ -21,34 +18,34 @@ use wgpu::util::DeviceExt;
 
 use crate::gpu_scene::GpuMesh;
 
-/// Byte size of one packed environment draw uniform.
+/// 一个打包环境绘制 uniform 的字节大小。
 pub(crate) const ENV_UNIFORM_SIZE: usize = 128;
-/// Default environment draw belt capacity.
+/// 默认环境绘制带容量。
 pub(crate) const ENV_DRAW_CAPACITY: usize = 64;
 
-/// Belt-slot sizing placeholder: env uniforms pack into 128-byte slots.
+/// 槽位尺寸占位类型：环境 uniform 打包进 128 字节的槽位。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct EnvUniformRaw {
-    /// 128 bytes of payload.
+    /// 128 字节的载荷。
     pub payload: [[f32; 4]; 8],
 }
 
-/// WMGSL pipeline family selector for environment draws.
+/// 环境绘制的 WGSL 管线族选择器。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum EnvironmentShaderKind {
-    /// Aerial-gradient sky background (`sky_dome`).
+    /// 高度渐变的天空背景（`sky_dome`）。
     Sky,
-    /// Splat-blended terrain surface (`terrain_splat`).
+    /// splat 混合的地形表面（`terrain_splat`）。
     Terrain,
-    /// Fresnel/foam water surface (`water_surface`).
+    /// 菲涅尔/泡沫水面（`water_surface`）。
     Water,
 }
 
-/// One registered environment draw source.
+/// 一个已注册的环境绘制来源。
 ///
-/// Uniforms are packed once at registration so every frame emits the exact
-/// same bytes; dynamic belt offsets select the per-draw slot.
+/// uniform 在注册时打包一次，因此每帧发出的字节完全相同；
+/// 由动态带偏移量选取每次绘制的槽位。
 #[derive(Debug)]
 pub(crate) struct EnvironmentSlot {
     kind: EnvironmentShaderKind,
@@ -60,7 +57,7 @@ pub(crate) struct EnvironmentSlot {
 }
 
 impl EnvironmentSlot {
-    /// Whether the water draw uses alpha blending (diagnostic only).
+    /// 水面绘制是否使用 alpha 混合（仅用于诊断）。
     #[allow(dead_code)]
     pub(crate) const fn transparent_kind(&self) -> bool {
         self.transparent
@@ -68,61 +65,59 @@ impl EnvironmentSlot {
 }
 
 impl EnvironmentSlot {
-    /// The WGSL pipeline family.
+    /// WGSL 管线族。
     #[inline]
     pub(crate) const fn kind(&self) -> EnvironmentShaderKind {
         self.kind
     }
 
-    /// Packed uniform bytes.
+    /// 打包后的 uniform 字节。
     #[inline]
     pub(crate) fn uniform(&self) -> &[u8] {
         &self.uniform
     }
 
-    /// Bindable textures `(primary, secondary)`; the layout picks the
-    /// meaning: splat/detail for terrain, reflection/refraction for water,
-    /// sky uses neither.
+    /// 可绑定纹理 `(primary, secondary)`；由布局决定其含义：地形用 splat/detail，
+    /// 水用 reflection/refraction，天空两者都不用。
     #[inline]
     pub(crate) const fn textures(&self) -> [Option<TextureId>; 2] {
         self.textures
     }
 
-    /// The packed renderer mesh for the draw.
+    /// 该绘制所用的已打包渲染器网格。
     #[inline]
     pub(crate) fn mesh(&self) -> &GpuMesh {
         &self.mesh
     }
 
-    /// World-neutral bounding box, transformed per node by culling.
+    /// 世界无关的包围盒，由剔除按节点进行变换。
     #[inline]
     pub(crate) const fn aabb(&self) -> Aabb {
         self.aabb
     }
 }
 
-/// The environment payload passed to
-/// [`crate::Renderer::register_environment`].
+/// 传给 [`crate::Renderer::register_environment`] 的环境载荷。
 #[derive(Debug)]
 pub enum EnvironmentMaterial<'a> {
-    /// A splat terrain: chunk + material state and its packed chunk
-    /// geometry (built by `scenekit-terrain`).
+    /// splat 地形：区块 + 材质状态及其打包的区块几何体
+    ///（由 `scenekit-terrain` 构建）。
     Terrain(
         &'a scenekit_material::TerrainMaterial,
         &'a scenekit_mesh::Geometry,
     ),
-    /// A sky background dome.
+    /// 天空背景天穹。
     Sky(&'a scenekit_material::SkyMaterial),
-    /// A water surface: material state plus the CPU `scenekit-water`
-    /// wave field whose parameters the GPU vertex stage mirrors.
+    /// 水面：材质状态加上 CPU 的 `scenekit-water` 波场，
+    /// 其参数由 GPU 顶点阶段镜像复现。
     Water(
         &'a scenekit_material::WaterMaterial,
         &'a scenekit_water::WaveField,
     ),
 }
 
-/// Raw terrain uniform: packed layer colors + `(roughness, tiling,
-/// has_detail, has_splat)` per layer.
+/// 原始地形 uniform：打包的层颜色 + 每层 `(roughness, tiling,
+/// has_detail, has_splat)`。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct TerrainUniformRaw {
@@ -130,8 +125,8 @@ struct TerrainUniformRaw {
     layer_params: [[f32; 4]; 4],
 }
 
-/// Raw sky uniform: gradient bookends + sun + fade band, padded to 128
-/// bytes.
+/// 原始天空 uniform：渐变端色 + 太阳 + 淡出带，补齐到 128
+/// 字节。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkyUniformRaw {
@@ -144,7 +139,7 @@ struct SkyUniformRaw {
     tail: [[f32; 4]; 2],
 }
 
-/// Raw water uniform: tints + Gerstner wave rows + foam/fresnel knobs.
+/// 原始水面 uniform：色调 + Gerstner 波行 + 泡沫/菲涅尔可调参数。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct WaterUniformRaw {
@@ -155,7 +150,7 @@ struct WaterUniformRaw {
     params1: [f32; 4],
 }
 
-/// Packs the terrain splat uniform.
+/// 打包地形 splat uniform。
 fn pack_terrain_uniform(material: &scenekit_material::TerrainMaterial) -> [u8; ENV_UNIFORM_SIZE] {
     let mut raw = TerrainUniformRaw::default();
     for (index, layer) in material.layers.iter().enumerate() {
@@ -167,7 +162,7 @@ fn pack_terrain_uniform(material: &scenekit_material::TerrainMaterial) -> [u8; E
     pack_raw(&raw)
 }
 
-/// Packs the sky uniform.
+/// 打包天空 uniform。
 fn pack_sky_uniform(material: &scenekit_material::SkyMaterial) -> [u8; ENV_UNIFORM_SIZE] {
     let direction = material.sun_direction.normalize();
     let raw = SkyUniformRaw {
@@ -192,7 +187,7 @@ fn pack_sky_uniform(material: &scenekit_material::SkyMaterial) -> [u8; ENV_UNIFO
     pack_raw(&raw)
 }
 
-/// Packs the water uniform from material state and the CPU wave field.
+/// 从材质状态和 CPU 波场打包水面 uniform。
 fn pack_water_uniform(
     material: &scenekit_material::WaterMaterial,
     waves: &scenekit_water::WaveField,
@@ -253,7 +248,7 @@ where
     slot
 }
 
-/// Packs and uploads the slot mesh for the given geometry.
+/// 为给定几何体打包并上传槽位网格。
 fn build_slot(
     device: &wgpu::Device,
     kind: EnvironmentShaderKind,
@@ -285,10 +280,10 @@ fn build_slot(
     })
 }
 
-/// Builds a terrain slot from a splat material and its chunk geometry.
+/// 从 splat 材质及其区块几何体构建一个地形槽位。
 ///
-/// # Errors
-/// Returns the geometry validation error when packing fails.
+/// # 错误
+/// 打包失败时返回几何体校验错误。
 pub(crate) fn build_terrain_slot(
     device: &wgpu::Device,
     material: &scenekit_material::TerrainMaterial,
@@ -305,10 +300,10 @@ pub(crate) fn build_terrain_slot(
     )
 }
 
-/// Builds a sky slot around the internally generated dome geometry.
+/// 基于内部生成的天穹几何体构建一个天空槽位。
 ///
-/// # Errors
-/// Returns the geometry validation error when packing fails.
+/// # 错误
+/// 打包失败时返回几何体校验错误。
 pub(crate) fn build_sky_slot(
     device: &wgpu::Device,
     material: &scenekit_material::SkyMaterial,
@@ -323,11 +318,11 @@ pub(crate) fn build_sky_slot(
     )
 }
 
-/// Builds a water slot around the internally generated flat patch; the GPU
-/// vertex stage displaces it with the CPU wave-field parameters.
+/// 基于内部生成的平面片块构建一个水面槽位；GPU 顶点阶段用 CPU 波场参数
+/// 对其施加位移。
 ///
-/// # Errors
-/// Returns the geometry validation error when packing fails.
+/// # 错误
+/// 打包失败时返回几何体校验错误。
 pub(crate) fn build_water_slot(
     device: &wgpu::Device,
     material: &scenekit_material::WaterMaterial,
@@ -344,8 +339,8 @@ pub(crate) fn build_water_slot(
     )
 }
 
-/// Generates a unit-radius equirectangular dome (row 0 at the zenith pole,
-/// longitude from `+x` toward `+z`); scale it through the node transform.
+/// 生成一个半径为 1 的等距柱状投影天穹（第 0 行在 zenith 极点，
+/// 经度从 `+x` 朝 `+z`）；通过节点变换进行缩放。
 pub(crate) fn sky_dome_geometry(columns: u32, rows: u32) -> scenekit_mesh::Geometry {
     use scenekit_core::Color;
     use scenekit_math::float::{cos, sin};
@@ -403,9 +398,8 @@ pub(crate) fn sky_dome_geometry(columns: u32, rows: u32) -> scenekit_mesh::Geome
     }
 }
 
-/// Generates the flat `[−0.5, 0.5]²` water patch the vertex shader
-/// displaces; the node transform provides position, scale (world extents),
-/// and wave amplitude scaling.
+/// 生成顶点着色器对其施加位移的平面 `[−0.5, 0.5]²` 水面片块；
+/// 节点变换提供位置、缩放（世界范围）和波幅缩放。
 pub(crate) fn water_patch_geometry(segments: u32) -> scenekit_mesh::Geometry {
     use scenekit_core::Color;
     use scenekit_mesh::Geometry;
@@ -452,8 +446,8 @@ pub(crate) fn water_patch_geometry(segments: u32) -> scenekit_mesh::Geometry {
     }
 }
 
-/// The environment bind-group layout: `[uniform-dynamic, texture, texture,
-/// sampler]` at group 2 of each environment draw.
+/// 环境绑定组布局：`[uniform-dynamic, texture, texture, sampler]`，
+/// 位于每个环境绘制的 group 2。
 pub(crate) fn create_env_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scenekit.environment.layout"),
@@ -498,9 +492,8 @@ pub(crate) fn create_env_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout 
     })
 }
 
-/// Builds a bind group for one environment slot: the belt buffer plus two
-/// texture views (missing views bind the neutral texture) and the shared
-/// environment sampler.
+/// 为一个环境槽位构建绑定组：带缓冲区 + 两个纹理视图（缺失的视图绑定
+/// 中性纹理）以及共享的环境采样器。
 pub(crate) fn create_env_bind_group(
     device: &wgpu::Device,
     layout: &wgpu::BindGroupLayout,
@@ -537,10 +530,10 @@ pub(crate) fn create_env_bind_group(
     })
 }
 
-/// Builds the wrap-group render pipeline for an environment kind.
+/// 为一种环境类型构建带绑定组的渲染管线。
 ///
-/// Terrain and water use `LessEqual` depth; the sky dome uses `Always` with
-/// depth writes disabled so meshes land in front of it.
+/// 地形和水面使用 `LessEqual` 深度；天穹使用 `Always` 并禁用深度写入，
+/// 使网格落在其前方。
 pub(crate) fn create_env_pipeline(
     device: &wgpu::Device,
     uniforms: &crate::renderer::UniformResources,
@@ -631,7 +624,7 @@ mod tests {
     use scenekit_math::Vec3;
     use scenekit_water::WaveField;
 
-    /// Reads one little-endian f32 out of a packed uniform.
+    /// 从打包的 uniform 中读出一个小端序 f32。
     fn f32_at(bytes: &[u8], byte_offset: usize) -> f32 {
         f32::from_le_bytes([
             bytes[byte_offset],
@@ -641,7 +634,7 @@ mod tests {
         ])
     }
 
-    /// Asserts a packed RGBA color matches bit-for-bit.
+    /// 断言打包的 RGBA 颜色逐位匹配。
     fn assert_color(bytes: &[u8], byte_offset: usize, color: Color) {
         let [r, g, b, a] = color.to_array();
         assert_eq!(f32_at(bytes, byte_offset), r);

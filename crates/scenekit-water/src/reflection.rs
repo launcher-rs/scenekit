@@ -1,21 +1,19 @@
-//! Planar reflection helpers: mirror transforms, mirrored cameras, and the
-//! reflection/refraction texture flow the renderer water pipeline samples.
+//! 平面反射辅助工具：镜像变换、镜像相机，以及渲染器水面管线所采样的
+//! 反射/折射纹理流程。
 //!
-//! Scenekit water reflections are "render the mirrored world into a target,
-//! then let the water shader sample it" — the same flow HDR render targets
-//! already support. These helpers build the mirrored camera and the scene
-//! mirror transform; mirroring flips triangle winding, which is harmless on
-//! the environment pipelines (they render double-sided).
+//! Scenekit 的水面反射遵循"把镜像世界渲染进一个目标，再让水面着色器
+//! 采样它"的流程 —— 与 HDR 渲染目标已支持的流程相同。这些辅助函数构建
+//! 镜像相机与场景镜像变换；镜像会翻转三角形绕序，这在 environment 管线
+//! 上无害（它们双面渲染）。
 
 use scenekit_camera::PerspectiveCamera;
 use scenekit_math::{Transform, Vec3};
 
-/// Builds the transform that mirrors world geometry across the plane
-/// `y == plane_height`.
+/// 构建沿平面 `y == plane_height` 镜像世界几何的变换。
 ///
-/// `Transform::to_mat4` composes `T · S`, so translating after the Y-flip
-/// produces the exact planar mirror. Apply it to terrain/sky/objects that
-/// should appear reflected before rendering into the reflection target.
+/// `Transform::to_mat4` 复合 `T · S`，因此在 Y 翻转之后平移即可得到
+/// 精确的平面镜像。将其应用于应出现在反射中的地形/天空/物体，
+/// 再渲染进反射目标。
 #[must_use]
 #[inline]
 pub fn mirror_transform(plane_height: f32) -> Transform {
@@ -26,17 +24,16 @@ pub fn mirror_transform(plane_height: f32) -> Transform {
     )
 }
 
-/// Builds the camera mirrored across the water plane for a reflection pass.
+/// 为反射通道构建沿水面镜像的相机。
 ///
-/// Position and look target reflect through `y == plane_height`; the up
-/// vector flips too so the target render is the mirror image the water
-/// shader expects.
+/// 位置与注视目标关于 `y == plane_height` 反射；up 向量同样翻转，
+/// 使目标渲染成为水面着色器所期待的镜像。
 #[must_use]
 #[inline]
 pub fn reflected_camera(camera: &PerspectiveCamera, plane_height: f32) -> PerspectiveCamera {
     let mirror = |value: f32| 2.0 * plane_height - value;
-    // `new` takes degrees and clamps; restore the exact radian fov after
-    // construction so the mirror copies the projection bit-for-bit.
+    // `new` 接受角度并会钳制；构造后恢复精确的弧度 fov，
+    // 使镜像逐位复制投影。
     let mut mirrored = PerspectiveCamera::new(
         camera.fov_y.to_degrees(),
         camera.aspect,
@@ -59,22 +56,21 @@ pub fn reflected_camera(camera: &PerspectiveCamera, plane_height: f32) -> Perspe
     mirrored
 }
 
-/// One registered reflection setup: the two texture ids to render the
-/// mirrored world and the refracted underwater view into, plus how large
-/// those targets should be.
+/// 一个已注册的反射配置：用于渲染镜像世界与折射水下视图的两个纹理 id，
+/// 以及这些目标应有的尺寸。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ReflectionSetup {
-    /// Texture id the mirrored scene renders into.
+    /// 镜像场景渲染进的纹理 id。
     pub reflection_texture: u64,
-    /// Texture id the underwater scene renders into (`0` disables refraction).
+    /// 水下场景渲染进的纹理 id（`0` 禁用折射）。
     pub refraction_texture: u64,
-    /// Target edge length in pixels (targets are square).
+    /// 以像素计的目标边长（目标为正方形）。
     pub size: u32,
 }
 
 impl ReflectionSetup {
-    /// A minimal reflection-only setup at a 512 px target.
+    /// 仅反射的最小配置，目标为 512 px。
     #[inline]
     #[must_use]
     pub const fn minimal(reflection_texture: u64) -> Self {
@@ -85,7 +81,7 @@ impl ReflectionSetup {
         }
     }
 
-    /// Returns the setup with a refraction target.
+    /// 返回带有折射目标的配置。
     #[inline]
     #[must_use]
     pub const fn with_refraction(mut self, refraction_texture: u64) -> Self {
@@ -93,8 +89,7 @@ impl ReflectionSetup {
         self
     }
 
-    /// Returns the setup with a square target edge length (clamped
-    /// `64..=2048`).
+    /// 返回带有正方形目标边长的配置（钳制 `64..=2048`）。
     #[inline]
     #[must_use]
     pub fn with_size(mut self, size: u32) -> Self {
@@ -118,7 +113,7 @@ mod tests {
         let point = mirror.mul_vec4(Vec4::new(1.0, 5.0, 2.0, 1.0));
         assert!((point.y - 1.0).abs() < 1.0e-5, "5 → 2·3 − 5 = 1");
         assert!((point.x - 1.0).abs() < 1.0e-5 && (point.z - 2.0).abs() < 1.0e-5);
-        // Below-plane points reflect upward symmetrically.
+        // 平面下方的点对称地向上反射。
         let trough = mirror.mul_vec4(Vec4::new(0.0, 1.5, 0.0, 1.0));
         assert!((trough.y - 4.5).abs() < 1.0e-5);
     }
@@ -134,7 +129,7 @@ mod tests {
         assert!((mirrored.target.y - (4.0 - 4.0)).abs() < 1.0e-6);
         assert!((mirrored.up.y + 1.0).abs() < 1.0e-6);
         assert!((mirrored.fov_y - camera.fov_y).abs() < 1.0e-6);
-        // XZ stay untouched.
+        // XZ 保持不变。
         assert!((mirrored.position.z - 12.0).abs() < 1.0e-6);
     }
 

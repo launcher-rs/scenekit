@@ -5,52 +5,52 @@ use scenekit_core::{Color, MaterialId, TextureId};
 use scenekit_material::{PbrMaterial, PhysicalMaterial};
 use scenekit_math::Vec3;
 
-/// Clamp band for unit material fields (metallic, roughness, sheen, …).
+/// 单位材质字段的钳制区间（metallic、roughness、sheen……）。
 pub const MATERIAL_UNIT_MAX: f32 = 1.0;
 
-/// Clamp band for index-of-refraction values ([`MATERIAL_IOR_MIN`], max).
+/// 折射率的钳制区间（下界 [`MATERIAL_IOR_MIN`]，上界为最大值）。
 pub const MATERIAL_IOR_MIN: f32 = 1.0;
-/// Upper IOR clamp.
+/// IOR 的上限钳制。
 pub const MATERIAL_IOR_MAX: f32 = 2.5;
 
-/// Upper bound of retained material change entries.
+/// 保留的材质变更条目上限。
 pub const MATERIAL_LOG_DEFAULT_CAP: usize = 128;
 
-/// Writable PBR base fields, values pre-clamped by [`apply_pbr_field`].
+/// 可写的 PBR 基础字段，其值由 [`apply_pbr_field`] 预先钳制。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PbrField {
-    /// Display name.
+    /// 显示名称。
     Name(String),
-    /// Base color in linear RGBA.
+    /// 线性 RGBA 下的基础颜色。
     AlbedoColor(Color),
-    /// Metalness in `0..=1`.
+    /// 金属度，范围 `0..=1`。
     Metallic(f32),
-    /// Roughness in `0..=1`.
+    /// 粗糙度，范围 `0..=1`。
     Roughness(f32),
-    /// Emissive RGB in linear space.
+    /// 线性空间下的自发光 RGB。
     Emissive(Vec3),
-    /// Two-sided rendering flag.
+    /// 双面渲染标志。
     DoubleSided(bool),
 }
 
-/// Assignable texture slots on [`PbrMaterial`].
+/// [`PbrMaterial`] 上可指派的纹理槽位。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TextureSlot {
-    /// Base color texture.
+    /// 基础颜色纹理。
     Albedo,
-    /// Packed metallic-roughness texture.
+    /// 打包的金属-粗糙度纹理。
     MetallicRoughness,
-    /// Tangent-space normal map.
+    /// 切线空间法线贴图。
     Normal,
-    /// Ambient occlusion texture.
+    /// 环境光遮蔽纹理。
     Occlusion,
-    /// Emissive mask/color texture.
+    /// 自发光遮罩/颜色纹理。
     Emissive,
 }
 
-/// Assign a texture (`None` clears the slot), returning the change label.
+/// 指派一个纹理（`None` 清空该槽位），返回变更标签。
 pub fn assign_texture(
     material: &mut PbrMaterial,
     slot: TextureSlot,
@@ -80,23 +80,23 @@ pub fn assign_texture(
     }
 }
 
-/// Writable physical-extension fields ([`PhysicalMaterial`]).
+/// 可写的物理扩展字段（[`PhysicalMaterial`]）。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum PhysicalField {
-    /// Clearcoat layer strength in `0..=1`.
+    /// 清漆层强度，范围 `0..=1`。
     Clearcoat(f32),
-    /// Fabric sheen strength in `0..=1`.
+    /// 织物光泽强度，范围 `0..=1`。
     Sheen(f32),
-    /// Glass transmission in `0..=1`.
+    /// 玻璃透射，范围 `0..=1`。
     Transmission(f32),
-    /// Index of refraction in `[1.0, 2.5]`.
+    /// 折射率，范围 `[1.0, 2.5]`。
     Ior(f32),
-    /// Thin-film iridescence in `0..=1`.
+    /// 薄膜虹彩，范围 `0..=1`。
     Iridescence(f32),
 }
 
-/// Write one PBR field with editor clamps, returning the change label.
+/// 带编辑器钳制写入一个 PBR 字段，返回变更标签。
 pub fn apply_pbr_field(material: &mut PbrMaterial, field: PbrField) -> &'static str {
     match field {
         PbrField::Name(name) => {
@@ -126,7 +126,7 @@ pub fn apply_pbr_field(material: &mut PbrMaterial, field: PbrField) -> &'static 
     }
 }
 
-/// Write one physical-extension field with editor clamps.
+/// 带编辑器钳制写入一个物理扩展字段。
 pub fn apply_physical_field(material: &mut PhysicalMaterial, field: PhysicalField) -> &'static str {
     match field {
         PhysicalField::Clearcoat(value) => {
@@ -152,20 +152,19 @@ pub fn apply_physical_field(material: &mut PhysicalMaterial, field: PhysicalFiel
     }
 }
 
-/// One material change row: owning material plus the action label.
+/// 一行材质变更：所属材质加上动作标签。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MaterialChange {
-    /// Material the edit touched.
+    /// 该编辑所触及的材质。
     pub material: MaterialId,
-    /// Stable action label from the apply functions.
+    /// 来自 apply 函数的稳定动作标签。
     pub label: &'static str,
 }
 
-/// Bounded change log for material editing.
+/// 有界的材质编辑变更日志。
 ///
-/// Materials live inside the host's resource store, so — unlike graph edits —
-/// undo wiring is the host's job; the log exists so host surfaces can show
-/// and replay what the material panel changed per material.
+/// 材质存放在宿主的资源存储中，因此——不同于图编辑——撤销的接线由宿主负责；
+/// 此日志的存在，是让宿主界面能够按材质显示并重放材质面板所做的改动。
 #[derive(Clone, Debug, Default)]
 pub struct MaterialEditorLog {
     changes: Vec<MaterialChange>,
@@ -173,12 +172,12 @@ pub struct MaterialEditorLog {
 }
 
 impl MaterialEditorLog {
-    /// Log with [`MATERIAL_LOG_DEFAULT_CAP`] retention.
+    /// 保留 [`MATERIAL_LOG_DEFAULT_CAP`] 条的日志。
     pub fn new() -> Self {
         Self::with_capacity(MATERIAL_LOG_DEFAULT_CAP)
     }
 
-    /// Log with a custom retention.
+    /// 自定义保留量的日志。
     pub fn with_capacity(cap: usize) -> Self {
         Self {
             changes: Vec::new(),
@@ -186,7 +185,7 @@ impl MaterialEditorLog {
         }
     }
 
-    /// Record one change (oldest entries drop past the cap).
+    /// 记录一次变更（超过上限时丢弃最旧的条目）。
     pub fn record(&mut self, material: MaterialId, label: &'static str) {
         self.changes.push(MaterialChange { material, label });
         if self.changes.len() > self.cap {
@@ -194,22 +193,22 @@ impl MaterialEditorLog {
         }
     }
 
-    /// Recorded changes in application order.
+    /// 按应用顺序返回已记录的变更。
     pub fn changes(&self) -> &[MaterialChange] {
         &self.changes
     }
 
-    /// Number of recorded changes.
+    /// 已记录变更的数量。
     pub fn len(&self) -> usize {
         self.changes.len()
     }
 
-    /// Whether no change is recorded.
+    /// 是否尚未记录任何变更。
     pub fn is_empty(&self) -> bool {
         self.changes.is_empty()
     }
 
-    /// Number of changes touching `material`.
+    /// 触及 `material` 的变更数。
     pub fn changes_for(&self, material: MaterialId) -> usize {
         self.changes
             .iter()
@@ -217,7 +216,7 @@ impl MaterialEditorLog {
             .count()
     }
 
-    /// Wipe the log (save checkpoint).
+    /// 清空日志（保存检查点）。
     pub fn clear(&mut self) {
         self.changes.clear();
     }

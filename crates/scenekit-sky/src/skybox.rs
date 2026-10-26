@@ -1,10 +1,8 @@
-//! Grounded skyboxes: a gradient hemisphere whose lower half blends into a
-//! ground color, so a camera floating above terrain never sees through the
-//! geometry seams below the horizon.
+//! 接地天空盒：一个渐变半球，其下半部分融入地面色，
+//! 使悬浮于地形上方的相机绝不会从地平线以下看穿几何接缝。
 //!
-//! Grounded skyboxes pair well with [`crate::SkyModel`]: the procedural sky
-//! covers the upper dome while the grounded fade fills the gap between the
-//! terrain skirt and the horizon line.
+//! 接地天空盒与 [`crate::SkyModel`] 搭配良好：程序化天空覆盖上天穹，
+//! 而接地渐变填充地形边缘与地平线之间的空缺。
 
 use alloc::vec::Vec;
 
@@ -12,29 +10,28 @@ use scenekit_core::Color;
 use scenekit_math::Vec3;
 use scenekit_math::float::{cos, sin};
 
-/// Gradient sky sphere with a grounded fade.
+/// 带接地渐变的渐变天球。
 ///
-/// The upper hemisphere lerp runs from `horizon_color` (at `y == fade_start`)
-/// to `top_color` (at `y == 1.0`); below `fade_start` the color cross-fades
-/// into `ground_color` across `fade_range` normalized units.
+/// 上半球插值从 `horizon_color`（在 `y == fade_start` 处）运行到
+/// `top_color`（在 `y == 1.0` 处）；在 `fade_start` 以下，颜色在
+/// `fade_range` 归一化单位内交叉渐变到 `ground_color`。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GroundedSkybox {
-    /// Zenith color.
+    /// 天顶色。
     pub top_color: Color,
-    /// Color right at the horizon line.
+    /// 恰在地平线处的颜色。
     pub horizon_color: Color,
-    /// Color used below the horizon (ground bounce approximation).
+    /// 地平线以下使用的颜色（地面反弹近似）。
     pub ground_color: Color,
-    /// Normalized `y` where the grounded fade starts (usually negative).
+    /// 接地渐变开始的归一化 `y`（通常为负）。
     pub fade_start: f32,
-    /// Normalized fade distance before the horizon when approaching from
-    /// above (usually `0.0..=0.3`).
+    /// 从上方接近地平线时的归一化渐变距离（通常为 `0.0..=0.3`）。
     pub fade_range: f32,
 }
 
 impl GroundedSkybox {
-    /// Creates a grounded skybox with defaults clamped into sane ranges.
+    /// 创建带有钳制到合理范围默认值的接地天空盒。
     #[must_use]
     pub fn new(top_color: Color, horizon_color: Color, ground_color: Color) -> Self {
         Self {
@@ -46,7 +43,7 @@ impl GroundedSkybox {
         }
     }
 
-    /// Returns this skybox with a custom grounded fade band.
+    /// 返回带有自定义接地渐变带的此天空盒。
     #[inline]
     #[must_use]
     pub const fn with_fade(mut self, fade_start: f32, fade_range: f32) -> Self {
@@ -55,7 +52,7 @@ impl GroundedSkybox {
         self
     }
 
-    /// Evaluates the gradient at a unit direction.
+    /// 在单位方向处求值渐变。
     #[must_use]
     pub fn rgb_at(&self, direction: Vec3) -> [f32; 3] {
         let y = direction.y.clamp(-1.0, 1.0);
@@ -71,8 +68,8 @@ impl GroundedSkybox {
         [blend.r, blend.g, blend.b]
     }
 
-    /// Samples a small dome of directions — handy for quick editor previews
-    /// or renderer background validation (row-major, zenith first).
+    /// 采样一小片方向 —— 便于快速的编辑器预览或渲染器背景校验
+    /// （行主序，天顶优先）。
     #[must_use]
     pub fn sample_dome(&self, width: u32, height: u32) -> Vec<[f32; 3]> {
         let width = width.max(2);
@@ -131,7 +128,7 @@ mod tests {
         .with_fade(-0.05, 0.1);
         let samples = skybox.sample_dome(4, 2);
         assert_eq!(samples.len(), 8);
-        // Row 0 (zenith band) stays blue; row 1 low band drifts warm.
+        // 第 0 行（天顶带）保持蓝色；第 1 行低带偏向暖色。
         assert!(samples[0][2] > samples[samples.len() - 1][2]);
     }
 }

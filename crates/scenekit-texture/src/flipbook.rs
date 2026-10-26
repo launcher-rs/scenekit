@@ -1,29 +1,28 @@
-//! Grid flipbook sheet layouts shared by particle and sprite systems.
+//! 粒子与精灵系统共享的网格翻页图表布局。
 //!
-//! A flipbook sheet packs animation frames into a uniform `columns × rows`
-//! grid; frame *n* occupies column `n % columns`, row `n / columns`. Frames
-//! are indexed left-to-right, top-to-bottom (row 0 is the top of the image),
-//! matching how flipbook sheets are usually authored in art tools.
+//! 翻页图表把动画帧打包进均匀的 `columns × rows` 网格；帧 *n* 占据列
+//! `n % columns`、行 `n / columns`。帧按从左到右、从上到下索引（第 0 行是
+//! 图像顶部），与美术工具中通常编辑翻页图表的方式一致。
 
 use alloc::vec::Vec;
 
 use crate::atlas::UvRect;
 
-/// Uniform grid flipbook layout over one texture.
+/// 单个纹理上的均匀网格翻页布局。
 ///
-/// `FlipbookGrid` stores no pixels — it is the pure frame-index → UV math
-/// used both for CPU atlas generation and for GPU particle flipbooks.
+/// `FlipbookGrid` 不存储像素 —— 它是纯帧索引 → UV 的数学，同时用于 CPU
+/// 图集生成和 GPU 粒子翻页动画。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FlipbookGrid {
-    /// Number of columns across the sheet.
+    /// 图表横跨的列数。
     pub columns: u32,
-    /// Number of rows down the sheet.
+    /// 图表纵跨的行数。
     pub rows: u32,
 }
 
 impl FlipbookGrid {
-    /// Creates a grid layout. `None` if either count is zero.
+    /// 创建一个网格布局。任一计数为零时返回 `None`。
     #[inline]
     pub const fn new(columns: u32, rows: u32) -> Option<Self> {
         if columns == 0 || rows == 0 {
@@ -33,13 +32,13 @@ impl FlipbookGrid {
         }
     }
 
-    /// Total frame count (`columns * rows`).
+    /// 总帧数（`columns * rows`）。
     #[inline]
     pub const fn frame_count(&self) -> u32 {
         self.columns * self.rows
     }
 
-    /// Column/row of `frame`, clamped into the sheet.
+    /// `frame` 的列/行，钳入图表内。
     #[inline]
     pub const fn frame_position(&self, frame: u32) -> (u32, u32) {
         let frame = if frame >= self.frame_count() {
@@ -50,10 +49,10 @@ impl FlipbookGrid {
         (frame % self.columns, frame / self.columns)
     }
 
-    /// Normalized UV rectangle of `frame`, clamped into the sheet.
+    /// `frame` 的归一化 UV 矩形，钳入图表内。
     ///
-    /// Row 0 is the *top* of the sheet: `v0 < v1` because UV space inside
-    /// scenekit has `v0` at the top edge of the image.
+    /// 第 0 行是图表的*顶部*：`v0 < v1`，因为 scenekit 内部的 UV 空间中
+    /// `v0` 位于图像的上边缘。
     #[must_use]
     #[inline]
     pub fn uv(&self, frame: u32) -> UvRect {
@@ -68,7 +67,7 @@ impl FlipbookGrid {
         }
     }
 
-    /// UV rectangles of every frame in playback order.
+    /// 按播放顺序排列的每帧 UV 矩形。
     #[must_use]
     pub fn uv_frames(&self) -> Vec<UvRect> {
         (0..self.frame_count())

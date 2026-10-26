@@ -1,5 +1,5 @@
-//! Height grids, bilinear sampling, slope normals, heightfield collision
-//! probing, and the seeded generator helpers used by example terrain.
+//! 高度网格、双线性采样、坡度法线、高度场碰撞探测，以及示例地形
+//! 所使用的带种子生成器辅助函数。
 
 use alloc::vec::Vec;
 
@@ -7,27 +7,27 @@ use scenekit_math::{Ray3, Vec3};
 
 use crate::NoiseConfig;
 
-/// A rectangular height grid over a uniform XZ lattice.
+/// 均匀 XZ 格网上的一块矩形高度网格。
 ///
-/// Heights are meters, row-major in `[depth][width]` order; world position of
-/// lattice cell `(ix, iz)` is `(ix * cell_size, h, iz * cell_size)`.
+/// 高度单位为米，按 `[depth][width]` 行主顺序存储；格网单元 `(ix, iz)`
+/// 的世界位置为 `(ix * cell_size, h, iz * cell_size)`。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Heightmap {
-    /// Lattice width in cells.
+    /// 格网宽度，以单元数计。
     pub width: u32,
-    /// Lattice depth in cells.
+    /// 格网深度，以单元数计。
     pub depth: u32,
-    /// Meters per lattice cell.
+    /// 每个格网单元的米数。
     pub cell_size: f32,
-    /// Row-major heights.
+    /// 行主顺序存储的高度。
     pub heights: Vec<f32>,
 }
 
 impl Heightmap {
-    /// Builds a height grid from per-cell heights returned by `fill`.
+    /// 用 `fill` 返回的逐单元高度构建一块高度网格。
     ///
-    /// `fill` receives `(ix, iz)`; zero dimensions yield an empty map.
+    /// `fill` 接收 `(ix, iz)`；尺寸为零时得到空高度图。
     #[must_use]
     pub fn from_fn(width: u32, depth: u32, cell_size: f32, fill: impl Fn(u32, u32) -> f32) -> Self {
         let mut heights = Vec::with_capacity((width * depth) as usize);
@@ -44,7 +44,7 @@ impl Heightmap {
         }
     }
 
-    /// Builds a height grid filled by stateless value noise.
+    /// 构建一块由无状态值噪声填充的高度网格。
     #[must_use]
     pub fn from_noise(width: u32, depth: u32, cell_size: f32, config: &NoiseConfig) -> Self {
         let mut heights = Vec::with_capacity((width * depth) as usize);
@@ -64,25 +64,25 @@ impl Heightmap {
         }
     }
 
-    /// Clamps a non-positive cell size to one meter.
+    /// 将非正的单元尺寸钳制到 1 米。
     #[inline]
     const fn cell(cell_size: f32) -> f32 {
         if cell_size > 0.0 { cell_size } else { 1.0 }
     }
 
-    /// World-space footprint along X.
+    /// 沿 X 轴的世界空间占地。
     #[inline]
     pub const fn world_width(&self) -> f32 {
         (self.width as f32 - 1.0) * self.cell_size
     }
 
-    /// World-space footprint along Z.
+    /// 沿 Z 轴的世界空间占地。
     #[inline]
     pub const fn world_depth(&self) -> f32 {
         (self.depth as f32 - 1.0) * self.cell_size
     }
 
-    /// Lattice height at `(ix, iz)`, falling back to `0.0` off-grid.
+    /// `(ix, iz)` 处的格网高度，越界时回退为 `0.0`。
     #[inline]
     pub fn height(&self, ix: u32, iz: u32) -> f32 {
         if ix >= self.width || iz >= self.depth {
@@ -91,7 +91,7 @@ impl Heightmap {
         self.heights[(iz * self.width + ix) as usize]
     }
 
-    /// Overwrites one lattice height, clamped into the lattice.
+    /// 覆写某个格网高度，索引钳制在格网范围内。
     #[inline]
     pub fn set_height(&mut self, ix: u32, iz: u32, height: f32) {
         if ix < self.width && iz < self.depth {
@@ -99,8 +99,8 @@ impl Heightmap {
         }
     }
 
-    /// Bilinear interpolation across the lattice; outside coordinates clamp
-    /// onto the border cells.
+    /// 在格网上做双线性插值；越界坐标会被钳制到
+    /// 边界单元上。
     #[must_use]
     pub fn sample_bilinear(&self, world_x: f32, world_z: f32) -> f32 {
         if self.width == 0 || self.depth == 0 {
@@ -121,7 +121,7 @@ impl Heightmap {
         top + (bottom - top) * tz
     }
 
-    /// Central-difference terrain normal at a world position.
+    /// 世界位置处的中心差分地形法线。
     #[must_use]
     #[inline]
     pub fn normal_at(&self, world_x: f32, world_z: f32) -> Vec3 {
@@ -134,7 +134,7 @@ impl Heightmap {
         slope.normalize()
     }
 
-    /// Minimum and maximum heights, `(min, max)`; an empty map returns zeros.
+    /// 最小与最大高度，`(min, max)`；空高度图返回零。
     #[must_use]
     pub fn height_range(&self) -> (f32, f32) {
         let (mut min, mut max) = (f32::INFINITY, f32::NEG_INFINITY);
@@ -145,7 +145,7 @@ impl Heightmap {
         if min > max { (0.0, 0.0) } else { (min, max) }
     }
 
-    /// Axis-aligned world-space bounds of the sampled terrain surface.
+    /// 采样地形表面的轴对齐世界空间包围盒。
     #[must_use]
     pub fn world_bounds(&self) -> scenekit_math::Aabb {
         let (min, max) = self.height_range();
@@ -159,9 +159,9 @@ impl Heightmap {
         }
     }
 
-    /// Rescales every height so `(min, max)` becomes `(low, high)`.
+    /// 缩放每个高度，使 `(min, max)` 变为 `(low, high)`。
     ///
-    /// Degenerate maps are clamped to `mid`. Returns `(old_min, old_max)`.
+    /// 退化的高度图会被钳制到 `mid`。返回 `(old_min, old_max)`。
     pub fn remap_range(&mut self, low: f32, high: f32) -> (f32, f32) {
         if self.heights.is_empty() {
             return (0.0, 0.0);
@@ -185,24 +185,24 @@ impl Heightmap {
     }
 }
 
-/// Heightfield collision queries over a [`Heightmap`].
+/// 基于 [`Heightmap`] 的高度场碰撞查询。
 ///
-/// The probe marches the ray in uniform steps and treats the front where the
-/// ray first drops under the terrain surface as the hit; the returned distance
-/// is refined by a quarter-step backtrack, which keeps deterministic
-/// correctness while remaining cheap in CPU game loops.
+/// 探测以均匀步长推进射线，并把射线首次落到地形表面之下的
+/// 位置视为命中；返回的距离用四分之一步长的回退加以细化，
+/// 从而在保持确定性正确的同时，于 CPU 游戏循环里依旧
+/// 保持低廉的开销。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainCollider {
     map: Heightmap,
-    /// Ray marching step in meters.
+    /// 射线推进的步长，单位为米。
     pub step: f32,
-    /// How many steps a probe may march before giving up.
+    /// 探测在放弃前最多可推进的步数。
     pub max_steps: u32,
 }
 
 impl TerrainCollider {
-    /// Wraps a heightmap with the default 0.5 m step and 512-step cap.
+    /// 包装一个高度图，默认步长 0.5 m、步数上限 512。
     #[inline]
     pub const fn new(map: Heightmap) -> Self {
         Self {
@@ -212,46 +212,46 @@ impl TerrainCollider {
         }
     }
 
-    /// Returns this collider with a custom walk step.
+    /// 返回带有自定义推进步长的碰撞体。
     #[inline]
     pub const fn with_step(mut self, step: f32) -> Self {
         self.step = step;
         self
     }
 
-    /// Returns this collider with a custom step budget.
+    /// 返回带有自定义步数预算的碰撞体。
     #[inline]
     pub const fn with_max_steps(mut self, max_steps: u32) -> Self {
         self.max_steps = max_steps;
         self
     }
 
-    /// The wrapped height grid.
+    /// 被包装的高度网格。
     #[inline]
     pub const fn map(&self) -> &Heightmap {
         &self.map
     }
 
-    /// Takes ownership of the wrapped height grid.
+    /// 取得被包装高度网格的所有权。
     #[inline]
     pub fn into_map(self) -> Heightmap {
         self.map
     }
 
-    /// Terrain height under `(x, z)`.
+    /// `(x, z)` 处的地形高度。
     #[inline]
     pub fn height_at(&self, x: f32, z: f32) -> f32 {
         self.map.sample_bilinear(x, z)
     }
 
-    /// Terrain slope normal under `(x, z)`.
+    /// `(x, z)` 处的地形坡度法线。
     #[inline]
     pub fn normal_at(&self, x: f32, z: f32) -> Vec3 {
         self.map.normal_at(x, z)
     }
 
-    /// Marches `ray` and returns the distance where it enters the terrain,
-    /// or `None` when the ray stays above the surface for every step.
+    /// 推进 `ray`，并返回它进入地形处的距离；若射线在每一步
+    /// 都停留在表面之上，则返回 `None`。
     #[must_use]
     pub fn probe(&self, ray: &Ray3) -> Option<f32> {
         let step = self.step.max(1.0e-3);

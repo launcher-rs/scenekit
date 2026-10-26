@@ -1,13 +1,11 @@
-//! Terrain splat material descriptor (scenekit v1.8.0 "Terrain, Sky, And
-//! Water").
+//! 地形混合贴花材质描述符（scenekit v1.8.0 "Terrain, Sky, And
+//! Water"）。
 //!
-//! A [`TerrainMaterial`] describes a four-layer texture surface driven by a
-//! splat map: each layer carries a fallback albedo, roughness, and tiling
-//! factor, and the RGBA splat texture (or per-vertex color weights) decides
-//! the per-pixel blend. The renderer `environment` feature binds the splat
-//! texture and runs the `terrain_splat` WGSL pipeline; the CPU geometry
-//! from `scenekit-terrain` rides the same vertex-color channel when no splat
-//! texture is bound.
+//! [`TerrainMaterial`] 描述由一张 splat 贴图驱动的四层纹理表面：每层带有
+//! 一个回退的反照率、粗糙度和平铺因子，而 RGBA splat 纹理（或逐顶点颜色
+//! 权重）决定逐像素的混合。渲染器的 `environment` 特性绑定 splat 纹理并
+//! 运行 `terrain_splat` WGSL 管线；当未绑定 splat 纹理时，来自
+//! `scenekit-terrain` 的 CPU 几何体走同一顶点颜色通道。
 
 use scenekit_core::{Color, TextureId};
 
@@ -17,25 +15,24 @@ use crate::{
     PipelineKey, ShaderKind,
 };
 
-/// One terrain surface layer descriptor.
+/// 一个地形表面层描述符。
 ///
-/// `SplatLayerDesc` is the material-side twin of
-/// `scenekit_terrain::SplatLayer` (scenekit-material stays dependency-light, so
-/// the layer data is duplicated just like the v1.7 flipbook parameters
-/// were).
+/// `SplatLayerDesc` 是 `scenekit_terrain::SplatLayer`
+/// 在材质侧的孪生类型（scenekit-material 保持依赖轻量，因此层数据像 v1.7
+/// 的翻页参数那样被复制了一份）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SplatLayerDesc {
-    /// Layer albedo, also the fallback when no textures are bound.
+    /// 层反照率，也是未绑定纹理时的回退值。
     pub albedo: Color,
-    /// Surface roughness, clamped into `0.05..=1.0` on construction.
+    /// 表面粗糙度，构造时钳入 `0.05..=1.0`。
     pub roughness: f32,
-    /// Texture repeats across the whole terrain map (`0` disables repeats).
+    /// 纹理在整张地形图上的重复次数（`0` 禁用重复）。
     pub tiling: f32,
 }
 
 impl SplatLayerDesc {
-    /// Creates a clamped layer descriptor.
+    /// 创建一个经过钳位的层描述符。
     #[inline]
     #[must_use]
     pub fn new(albedo: Color, roughness: f32, tiling: f32) -> Self {
@@ -46,7 +43,7 @@ impl SplatLayerDesc {
         }
     }
 
-    /// A mid-grass green fallback layer.
+    /// 中等草绿色的回退层。
     #[inline]
     #[must_use]
     pub const fn default_grass() -> Self {
@@ -57,7 +54,7 @@ impl SplatLayerDesc {
         }
     }
 
-    /// A gray rock fallback layer.
+    /// 灰色岩石的回退层。
     #[inline]
     #[must_use]
     pub const fn default_rock() -> Self {
@@ -68,7 +65,7 @@ impl SplatLayerDesc {
         }
     }
 
-    /// A brown soil fallback layer.
+    /// 棕色土壤的回退层。
     #[inline]
     #[must_use]
     pub const fn default_dirt() -> Self {
@@ -79,7 +76,7 @@ impl SplatLayerDesc {
         }
     }
 
-    /// A pale sand fallback layer.
+    /// 浅色沙土的回退层。
     #[inline]
     #[must_use]
     pub const fn default_sand() -> Self {
@@ -90,7 +87,7 @@ impl SplatLayerDesc {
         }
     }
 
-    /// The four standard layers in splat channel order `(w0..w3)`.
+    /// 按 splat 通道顺序 `(w0..w3)` 排列的四个标准层。
     #[inline]
     #[must_use]
     pub const fn defaults() -> [Self; 4] {
@@ -103,28 +100,27 @@ impl SplatLayerDesc {
     }
 }
 
-/// Four-layer splat-map terrain material.
+/// 四层 splat 贴图的地形材质。
 ///
-/// The albedo texture feature fires when a splat texture is bound; the
-/// vertex-color feature mirrors the `TerrainGrid::chunk_geometry_with_splat`
-/// CPU path where weights ride the vertex color channel rather than a
-/// texture.
+/// 绑定 splat 纹理时会启用反照率纹理特性；顶点颜色特性对应
+/// `TerrainGrid::chunk_geometry_with_splat` 的 CPU 路径，那里权重走顶点颜色
+/// 通道而非纹理。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainMaterial {
-    /// Blend layers in splat channel order.
+    /// 按 splat 通道顺序排列的混合层。
     pub layers: [SplatLayerDesc; 4],
-    /// Registered RGBA splat-weight texture (weights normalized in `1.0`
-    /// sums; channels map `r = w0`, `g = w1`, `b = w2`, `a = w3`).
+    /// 已注册的 RGBA splat 权重纹理（权重按 `1.0` 之和归一化；通道映射
+    /// `r = w0`、`g = w1`、`b = w2`、`a = w3`）。
     pub splat_texture: Option<TextureId>,
-    /// Optional tiled detail texture multiplied over the blended albedo.
+    /// 可选的平铺细节纹理，乘以混合后的反照率。
     pub detail_texture: Option<TextureId>,
-    /// Whether to cull back faces (terrain is usually double-sided).
+    /// 是否剔除背面（地形通常是双面）。
     pub double_sided: bool,
 }
 
 impl TerrainMaterial {
-    /// A grass/rock/dirt/sand material with the default layer palette.
+    /// 使用默认层色板的草/岩石/土壤/沙材质。
     #[inline]
     #[must_use]
     pub const fn default_palette() -> Self {
@@ -136,7 +132,7 @@ impl TerrainMaterial {
         }
     }
 
-    /// Returns the material with fully custom layers.
+    /// 返回使用完全自定义层的材质。
     #[inline]
     #[must_use]
     pub const fn with_layers(mut self, layers: [SplatLayerDesc; 4]) -> Self {
@@ -144,7 +140,7 @@ impl TerrainMaterial {
         self
     }
 
-    /// Returns the material with a splat texture bound.
+    /// 返回绑定了 splat 纹理的材质。
     #[inline]
     #[must_use]
     pub const fn with_splat_texture(mut self, texture_id: TextureId) -> Self {
@@ -152,7 +148,7 @@ impl TerrainMaterial {
         self
     }
 
-    /// Returns the material with a tiled detail texture bound.
+    /// 返回绑定了平铺细节纹理的材质。
     #[inline]
     #[must_use]
     pub const fn with_detail_texture(mut self, texture_id: TextureId) -> Self {
@@ -160,7 +156,7 @@ impl TerrainMaterial {
         self
     }
 
-    /// Returns the material with explicit back-face culling.
+    /// 返回显式设置背面剔除的材质。
     #[inline]
     #[must_use]
     pub const fn with_double_sided(mut self, double_sided: bool) -> Self {
@@ -168,7 +164,7 @@ impl TerrainMaterial {
         self
     }
 
-    /// The dominant preview color (layer 0), used by editor previews.
+    /// 主导的预览颜色（层 0），供编辑器预览使用。
     #[inline]
     #[must_use]
     pub const fn preview_color(&self) -> Color {

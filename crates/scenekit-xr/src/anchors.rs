@@ -1,4 +1,4 @@
-//! Spatial anchors and detected planes with deterministic bookkeeping.
+//! 空间锚点与检测平面，记录顺序保持确定性。
 
 use alloc::vec::Vec;
 
@@ -7,29 +7,29 @@ use scenekit_math::Vec3;
 
 use crate::controllers::XrPose;
 
-/// How long an anchor may go unseen before the store prunes it, frames.
+/// 锚点连续多少帧未被观测就会被存储清理，单位为帧。
 pub const XR_ANCHOR_MAX_AGE: u64 = 120;
 
-/// A world-locked anchor produced by the runtime.
+/// 运行时产生的世界锁定锚点。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrAnchor {
-    /// Opaque anchor identifier.
+    /// 不透明的锚点标识。
     pub id: XrAnchorId,
-    /// Pose in the session's reference space.
+    /// 会话参考空间中的姿态。
     pub pose: XrPose,
-    /// Runtime confidence `0..=1`.
+    /// 运行时置信度 `0..=1`。
     pub confidence: f32,
-    /// Frame index at which the anchor was last seen as valid.
+    /// 最近一次以有效状态被观测到的帧序号。
     pub last_seen_frame: u64,
-    /// Whether the runtime reports the anchor changed since last frame.
+    /// 运行时是否报告该锚点自上一帧发生了变化。
     pub needs_update: bool,
-    /// Whether the anchor expired or was deleted by the runtime.
+    /// 锚点是否已过期或被运行时删除。
     pub expired: bool,
 }
 
 impl XrAnchor {
-    /// Creates a confident, freshly-tracked anchor.
+    /// 创建一个刚被跟踪、置信度满值的锚点。
     #[inline]
     #[must_use]
     pub fn new(id: XrAnchorId, pose: XrPose, frame: u64) -> Self {
@@ -43,7 +43,7 @@ impl XrAnchor {
         }
     }
 
-    /// Applies a runtime pose update with confidence.
+    /// 应用运行时给出的姿态更新与置信度。
     #[inline]
     pub fn update(&mut self, pose: XrPose, confidence: f32, frame: u64) {
         self.pose = pose;
@@ -53,14 +53,14 @@ impl XrAnchor {
         self.expired = false;
     }
 
-    /// Returns the anchor's age in frames relative to `current_frame`.
+    /// 返回相对 `current_frame` 的锚点年龄，以帧计。
     #[inline]
     #[must_use]
     pub const fn age(&self, current_frame: u64) -> u64 {
         current_frame.saturating_sub(self.last_seen_frame)
     }
 
-    /// Memory-copy of pose plus confidence for hot serialization paths.
+    /// 姿态与置信度的内存拷贝，供高频序列化路径使用。
     #[inline]
     #[must_use]
     pub fn pack(&self) -> ([f32; 7], f32) {
@@ -80,7 +80,7 @@ impl XrAnchor {
     }
 }
 
-/// Fixed-capacity anchor store with deterministic, id-ordered bookkeeping.
+/// 定容量锚点存储，按 id 排序保证记录顺序确定。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrAnchorStore {
@@ -89,7 +89,7 @@ pub struct XrAnchorStore {
 }
 
 impl XrAnchorStore {
-    /// Creates a store with explicit capacity.
+    /// 按指定容量创建存储。
     #[inline]
     #[must_use]
     pub fn with_capacity(capacity: usize) -> Self {
@@ -99,15 +99,14 @@ impl XrAnchorStore {
         }
     }
 
-    /// Creates the default 32-slot store.
+    /// 创建默认的 32 槽存储。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
         Self::with_capacity(32)
     }
 
-    /// Inserts a freshly tracked anchor, evicting the lowest-confidence
-    /// stale entry when full.
+    /// 插入新跟踪的锚点；存储已满时淘汰置信度最低的过期条目。
     pub fn insert(&mut self, anchor: XrAnchor) -> bool {
         if self.contains(anchor.id) {
             return false;
@@ -135,28 +134,28 @@ impl XrAnchorStore {
         true
     }
 
-    /// Returns whether `id` is tracked.
+    /// 返回 `id` 是否被跟踪。
     #[inline]
     #[must_use]
     pub fn contains(&self, id: XrAnchorId) -> bool {
         self.anchors.iter().any(|anchor| anchor.id == id)
     }
 
-    /// Returns the anchor for `id`.
+    /// 返回 `id` 对应的锚点。
     #[inline]
     #[must_use]
     pub fn get(&self, id: XrAnchorId) -> Option<&XrAnchor> {
         self.anchors.iter().find(|anchor| anchor.id == id)
     }
 
-    /// Returns the mutable anchor for `id`.
+    /// 返回 `id` 对应的可变锚点。
     #[inline]
     #[must_use]
     pub fn get_mut(&mut self, id: XrAnchorId) -> Option<&mut XrAnchor> {
         self.anchors.iter_mut().find(|anchor| anchor.id == id)
     }
 
-    /// Applies a runtime update to `id`.
+    /// 对 `id` 应用运行时更新。
     #[inline]
     pub fn update(&mut self, id: XrAnchorId, pose: XrPose, confidence: f32, frame: u64) {
         if let Some(anchor) = self.get_mut(id) {
@@ -164,7 +163,7 @@ impl XrAnchorStore {
         }
     }
 
-    /// Flags anchors that have not been seen for [`XR_ANCHOR_MAX_AGE`].
+    /// 标记超过 [`XR_ANCHOR_MAX_AGE`] 未被观测的锚点。
     #[must_use]
     pub fn prune(&mut self, current_frame: u64) -> Vec<XrAnchorId> {
         let mut pruned = Vec::new();
@@ -178,28 +177,28 @@ impl XrAnchorStore {
         pruned
     }
 
-    /// Number of live (non-expired) anchors.
+    /// 存活（未过期）锚点的数量。
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.anchors.len()
     }
 
-    /// Returns whether the store holds no anchors.
+    /// 返回存储中是否已无锚点。
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.anchors.is_empty()
     }
 
-    /// Live anchors in deterministic id order.
+    /// 按确定 id 顺序排列的存活锚点。
     #[inline]
     #[must_use]
     pub fn anchors(&self) -> &[XrAnchor] {
         &self.anchors
     }
 
-    /// Highest-confidence live anchor.
+    /// 置信度最高的存活锚点。
     #[must_use]
     pub fn best(&self) -> Option<&XrAnchor> {
         self.anchors.iter().max_by(|a, b| {
@@ -222,24 +221,24 @@ impl Default for XrAnchorStore {
     }
 }
 
-/// Orientation category of a detected plane.
+/// 检测平面的朝向分类。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum XrPlaneKind {
-    /// Floor facing up.
+    /// 朝上的地面。
     HorizontalUp,
-    /// Ceiling facing down.
+    /// 朝下的天花板。
     HorizontalDown,
-    /// Wall or other vertical surface.
+    /// 墙面或其他竖直面。
     Vertical,
-    /// Unclassified orientation.
+    /// 未分类的朝向。
     #[default]
     Arbitrary,
 }
 
 impl XrPlaneKind {
-    /// Returns whether the plane should be trusted as a floor.
+    /// 返回该平面是否可作为地面采信。
     #[inline]
     #[must_use]
     pub const fn is_floor(self) -> bool {
@@ -247,26 +246,26 @@ impl XrPlaneKind {
     }
 }
 
-/// A detected real-world plane.
+/// 检测到的真实世界平面。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrPlane {
-    /// Opaque runtime plane identifier.
+    /// 不透明的运行时平面标识。
     pub id: u64,
-    /// Category reported by the runtime classifier.
+    /// 运行时分类器给出的类别。
     pub kind: XrPlaneKind,
-    /// Center pose for the plane rectangle.
+    /// 平面矩形的中心姿态。
     pub center_pose: XrPose,
-    /// Extent along the plane's local right axis, meters.
+    /// 沿平面局部右轴的宽度，米。
     pub extent_x: f32,
-    /// Extent along the plane's local up-parallel axis, meters.
+    /// 沿平面局部平行上轴的长度，米。
     pub extent_z: f32,
-    /// Surface `0..=1` over which a normal points away from the wall.
+    /// 法线背离墙面程度的置信度 `0..=1`。
     pub confidence: f32,
 }
 
 impl XrPlane {
-    /// Creates a plane with a center pose and extents.
+    /// 以中心姿态和尺寸创建平面。
     #[inline]
     #[must_use]
     pub fn new(
@@ -286,14 +285,14 @@ impl XrPlane {
         }
     }
 
-    /// Area of the plane rectangle in square meters.
+    /// 平面矩形的面积，平方米。
     #[inline]
     #[must_use]
     pub const fn area(&self) -> f32 {
         self.extent_x * self.extent_z
     }
 
-    /// Surface normal in tracking space.
+    /// 跟踪空间中的表面法线。
     #[inline]
     #[must_use]
     pub fn normal(&self) -> Vec3 {
@@ -304,7 +303,7 @@ impl XrPlane {
         }
     }
 
-    /// Id-ordering of plane ids on insertion for deterministic stores.
+    /// 插入时按 id 排序，保证存储顺序确定。
     #[inline]
     #[must_use]
     pub const fn is_before(&self, other: &Self) -> bool {
@@ -312,7 +311,7 @@ impl XrPlane {
     }
 }
 
-/// Fixed-capacity plane list, id-ordered for deterministic framing.
+/// 定容量平面列表，按 id 排序以保证逐帧结果确定。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrPlaneStore {
@@ -321,7 +320,7 @@ pub struct XrPlaneStore {
 }
 
 impl XrPlaneStore {
-    /// Creates the default 32-slot plane store.
+    /// 创建默认的 32 槽平面存储。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
@@ -331,8 +330,7 @@ impl XrPlaneStore {
         }
     }
 
-    /// Replaces the detected plane set with `detected`, keeping id order
-    /// deterministic and returning whether the floor is among them.
+    /// 用 `detected` 替换检测平面集合，保持 id 顺序确定，并返回其中是否包含地面。
     pub fn reconcile(&mut self, detected: Vec<XrPlane>) -> bool {
         detected.into_iter().take(self.capacity).for_each(|plane| {
             self.planes.retain(|existing| existing.id != plane.id);
@@ -343,20 +341,20 @@ impl XrPlaneStore {
         self.planes.iter().any(|plane| plane.kind.is_floor())
     }
 
-    /// Live planes in deterministic order.
+    /// 按确定顺序排列的存活平面。
     #[inline]
     #[must_use]
     pub fn planes(&self) -> &[XrPlane] {
         &self.planes
     }
 
-    /// Clears all detections for new runtime frames.
+    /// 清空全部检测结果，供新的运行时帧使用。
     #[inline]
     pub fn clear(&mut self) {
         self.planes.clear();
     }
 
-    /// Returns the largest plane, area ties broken by id.
+    /// 返回面积最大的平面，面积相同时按 id 决出。
     #[must_use]
     pub fn largest(&self) -> Option<&XrPlane> {
         self.planes

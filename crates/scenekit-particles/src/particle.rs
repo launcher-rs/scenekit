@@ -1,37 +1,36 @@
-//! The per-particle simulation state.
+//! 每粒子的模拟状态。
 //!
-//! [`Particle`] is plain data: the CPU simulator owns a compact pool of
-//! these, integrates them, and folds them into render batches. No GPU
-//! types, no traits — values only.
+//! [`Particle`] 是纯数据：CPU 模拟器持有一块紧凑的粒子池，对其进行积分，
+//! 并折叠进渲染批次。没有 GPU 类型，没有 trait —— 只有值。
 
 use scenekit_math::Vec3;
 
-/// One alive particle's simulation state.
+/// 一个存活粒子的模拟状态。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Particle {
-    /// World-space position.
+    /// 世界空间位置。
     pub position: Vec3,
-    /// World-space velocity.
+    /// 世界空间速度。
     pub velocity: Vec3,
-    /// Current tint color, linear rgba.
+    /// 当前色调颜色，线性 rgba。
     ///
-    /// Seeded from the emitter color; modifier curves may overwrite it.
+    /// 由发射器颜色播种；修改器曲线可能覆写它。
     pub color: [f32; 4],
-    /// Current world-space half-extent of the billboard.
+    /// 公告板当前的世界空间半长。
     pub size: f32,
-    /// Billboard rotation around the view axis in radians.
+    /// 公告板绕视轴的旋转（弧度）。
     pub rotation: f32,
-    /// Seconds since spawn.
+    /// 自生成以来的秒数。
     pub age: f32,
-    /// Total lifetime in seconds; zero or negative means "never dies".
+    /// 总寿命（秒）；零或负值表示“永不消亡”。
     pub lifetime: f32,
 }
 
 impl Particle {
-    /// Returns the normalized lifetime progress in `[0, 1]`.
+    /// 返回归一化的寿命进度，位于 `[0, 1]`。
     ///
-    /// Particles without a lifetime report `0.0` forever.
+    /// 没有寿命的粒子永远报告 `0.0`。
     #[inline]
     pub fn life_fraction(&self) -> f32 {
         if self.lifetime <= 0.0 {
@@ -45,7 +44,7 @@ impl Particle {
         }
     }
 
-    /// Returns whether the particle has aged past its lifetime.
+    /// 返回粒子是否已老化超过其寿命。
     #[inline]
     pub fn is_dead(&self) -> bool {
         self.lifetime > 0.0 && self.age >= self.lifetime

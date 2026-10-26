@@ -1,14 +1,11 @@
-//! Gerstner ocean wave summation.
+//! Gerstner 海洋波叠加。
 //!
-//! A [`GerstnerWave`] displaces surface points both vertically and
-//! horizontally — the horizontal term is what sharpens wave crests and
-//! feeds the crest foam factor. A [`WaveField`] sums waves and exposes
-//! displacement, normal reconstruction, and the crest factor used by the
-//! renderer `environment` WGSL for foam masks.
+//! [`GerstnerWave`] 在垂直和水平方向上位移表面点 —— 水平项用于锐化波峰
+//! 并馈入波峰泡沫因子。[`WaveField`] 叠加各波并暴露位移、法线重建，
+//! 以及渲染器 `environment` WGSL 用于泡沫遮罩的波峰因子。
 //!
-//! The CPU evaluation here and the packed WGSL water displacement use the
-//! identical `(k, c, f)` formulation from GPU Gems chapter 1, so chip-level
-//! previews and renderer output agree.
+//! 此处的 CPU 求值与打包的 WGSL 水面位移采用 GPU Gems 第 1 章相同的
+//! `(k, c, f)` 公式，因此芯片级预览与渲染器输出一致。
 
 use alloc::vec::Vec;
 
@@ -16,26 +13,24 @@ use scenekit_math::Vec2;
 use scenekit_math::Vec3;
 use scenekit_math::float::{cos, sin, sqrt};
 
-/// One Gerstner wave component.
+/// 一个 Gerstner 波分量。
 ///
-/// `direction` is the XZ propagation direction; `steepness` `0..=1`
-/// controls horizontal compression; `wavelength` is in meters. Frequency
-/// derivations stay deterministic because they are pure functions of these
-/// three numbers.
+/// `direction` 是 XZ 传播方向；`steepness` `0..=1` 控制水平压缩；
+/// `wavelength` 以米为单位。频率推导保持确定性，因为它们是这三个数的
+/// 纯函数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GerstnerWave {
-    /// XZ propagation direction.
+    /// XZ 传播方向。
     pub direction: Vec2,
-    /// Crest sharpness `0..=1`; `0` collapses the wave to a pure sine swell.
+    /// 波峰锐度 `0..=1`；`0` 将波退化为纯正弦涌浪。
     pub steepness: f32,
-    /// Surface wavelength in meters.
+    /// 以米为单位的表面波长。
     pub wavelength: f32,
 }
 
 impl GerstnerWave {
-    /// Builds a wave; the direction normalizes on evaluation and the
-    /// steepness clamps into `[0, 1]`.
+    /// 构建一个波；方向在求值时归一化，陡峭度钳制到 `[0, 1]`。
     #[must_use]
     pub fn new(direction: Vec2, steepness: f32, wavelength: f32) -> Self {
         Self {
@@ -49,14 +44,14 @@ impl GerstnerWave {
         }
     }
 
-    /// Wave number `k = 2π / wavelength`.
+    /// 波数 `k = 2π / wavelength`。
     #[inline]
     #[must_use]
     pub const fn wave_number(&self) -> f32 {
         core::f32::consts::TAU / self.wavelength
     }
 
-    /// Phase speed `c = sqrt(g / k)` in meters per second.
+    /// 相速 `c = sqrt(g / k)`，以米每秒计。
     #[must_use]
     #[inline]
     pub fn phase_speed(&self) -> f32 {
@@ -65,60 +60,58 @@ impl GerstnerWave {
     }
 }
 
-/// Evaluated surface data for one point.
+/// 单点的求值表面数据。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WaveSample {
-    /// Displaced world position (XZ compressed, Y lifted).
+    /// 位移后的世界位置（XZ 压缩，Y 抬升）。
     pub position: Vec3,
-    /// Reconstructed surface normal (unit length).
+    /// 重建的表面法线（单位长度）。
     pub normal: Vec3,
-    /// Crest factor `0..=1` — feeds the foam mask.
+    /// 波峰因子 `0..=1` —— 馈入泡沫遮罩。
     pub crest: f32,
 }
 
-/// A stack of Gerstner waves evaluated together.
+/// 一同求值的 Gerstner 波栈。
 ///
-/// Great water needs only a handful of waves; scenekit's water WGSL packs at
-/// most four, so the field clamps at `MAX_WAVES` (16 rainy-day cap stays
-/// for CPU replays/tests).
+/// 出色的水面只需少数几个波；scenekit 的水面 WGSL 最多打包四个，因此
+/// 波场钳制在 `MAX_WAVES`（16 的应急上限保留用于 CPU 回放/测试）。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaveField {
     waves: Vec<GerstnerWave>,
 }
 
-/// The renderer may always dialog with four waves per uniform packet.
+/// 渲染器每个 uniform 包始终能处理四个波。
 pub const MAX_WAVES: usize = 4;
 
 impl WaveField {
-    /// Creates an empty field.
+    /// 创建空的波场。
     #[inline]
     pub const fn new() -> Self {
         Self { waves: Vec::new() }
     }
 
-    /// Adds a wave (beyond the cap the wave is ignored).
+    /// 添加一个波（超出上限的波将被忽略）。
     pub fn push(&mut self, wave: GerstnerWave) {
         if self.waves.len() < 16 {
             self.waves.push(wave);
         }
     }
 
-    /// Adds a wave by XZ direction (a builder-style helper).
+    /// 按 XZ 方向添加一个波（构建器风格的辅助方法）。
     #[must_use]
     pub fn with_wave(mut self, wave: GerstnerWave) -> Self {
         self.push(wave);
         self
     }
 
-    /// The immutable wave list.
+    /// 不可变的波列表。
     #[inline]
     pub fn waves(&self) -> &[GerstnerWave] {
         &self.waves
     }
 
-    /// A three-swell shorebreak preset — one dominant swell, one diagonal,
-    /// one short chop.
+    /// 三重涌浪的拍岸浪预设 —— 一道主涌、一道斜向、一道短碎浪。
     #[must_use]
     pub fn ocean_shore() -> Self {
         let mut field = Self::new();
@@ -128,7 +121,7 @@ impl WaveField {
         field
     }
 
-    /// Flat-water preset (subtle ripples only).
+    /// 静水预设（仅有细微涟漪）。
     #[must_use]
     pub fn calm() -> Self {
         let mut field = Self::new();
@@ -137,10 +130,9 @@ impl WaveField {
         field
     }
 
-    /// Evaluates the wave stack.
+    /// 求值波栈。
     ///
-    /// `point` is an XZ world position; `t` is seconds. Empty fields yield
-    /// the point itself with a straight-up normal.
+    /// `point` 是 XZ 世界位置；`t` 为秒。空波场返回该点本身及竖直向上的法线。
     #[must_use]
     pub fn evaluate(&self, point: Vec2, time: f32) -> WaveSample {
         let mut displacement = Vec3::new(point.x, 0.0, point.y);
@@ -164,7 +156,7 @@ impl WaveField {
             displacement.y += amplitude * sin_phase;
             displacement.z += amplitude * direction.y * cos_phase;
 
-            // Normal reconstruction (GPU Gems ch. 1 partial derivative sum).
+            // 法线重建（GPU Gems 第 1 章的偏导数求和）。
             slope_x += direction.x * number * amplitude * cos_phase;
             slope_z += direction.y * number * amplitude * cos_phase;
             vertical += steepness * number * amplitude * sin_phase;
@@ -172,12 +164,11 @@ impl WaveField {
             tangent_x += direction.y * number * amplitude * cos_phase;
             tangent_z += direction.x * number * amplitude * cos_phase;
 
-            // Crest rises where sin phase nears its max under steepness.
+            // 当 sin 相位在陡峭度下接近最大值时波峰升高。
             crest += steepness * sin_phase.max(0.0);
         }
 
-        // Vertical compresses with horizontal displacement; scale it so tall
-        // waves do not crown the geometry undercut.
+        // 竖直分量随水平位移压缩；对其缩放，以免高浪盖过几何的内凹。
         let normal =
             Vec3::new(-slope_x * tangent_z, 1.0 - vertical, -slope_z * tangent_x).normalize();
         WaveSample {
@@ -187,7 +178,7 @@ impl WaveField {
         }
     }
 
-    /// Surface height at a point; displacement along Y of [`WaveField::evaluate`].
+    /// 某点的表面高度；即 [`WaveField::evaluate`] 位移沿 Y 的分量。
     #[must_use]
     #[inline]
     pub fn height(&self, point: Vec2, time: f32) -> f32 {
@@ -195,13 +186,13 @@ impl WaveField {
     }
 }
 
-/// The per-wave time-accumulation phase piece.
+/// 每波的时间累积相位项。
 #[inline]
 fn phase_time(wave: &GerstnerWave, time: f32) -> f32 {
     wave.phase_speed() * wave.wave_number() * time
 }
 
-/// Vec2 safe normalization: zero-length directions choose `+X`.
+/// Vec2 的安全归一化：零长度方向选取 `+X`。
 trait NormalizeUp {
     fn normalize_or_up(self) -> Vec2;
 }
@@ -232,7 +223,7 @@ mod tests {
         let speed = wave.phase_speed();
         assert!((speed * speed - 9.8 / wave.wave_number()).abs() < 1.0e-4);
         assert!((wave.wave_number() - core::f32::consts::TAU / 9.8).abs() < 1.0e-5);
-        // Clamps protect against degenerate inputs.
+        // 钳制可防护退化输入。
         let flat = GerstnerWave::new(Vec2::ZERO, -4.0, 0.0);
         assert_eq!(flat.steepness, 0.0);
         assert!(flat.wavelength > 0.0);
@@ -257,11 +248,11 @@ mod tests {
         assert!(sample.crest >= 0.0 && sample.crest <= 1.0);
         let wave_count = field.waves().len();
         assert_eq!(wave_count, 3);
-        // The calm preset keeps crest factors low.
+        // 静水预设使波峰因子保持较低。
         let calm = WaveField::calm();
         let gentle = calm.evaluate(Vec2::new(1.0, 1.0), 3.1);
         assert!(gentle.crest < field.evaluate(Vec2::new(1.0, 1.0), 3.1).crest.max(1.0));
-        // The max wave cap keeps host memory sane: pushing beyond is ignored.
+        // 波数上限使宿主内存保持合理：超出上限的添加会被忽略。
         let mut bounded = WaveField::new();
         for index in 0..24 {
             bounded.push(GerstnerWave::new(
@@ -271,7 +262,7 @@ mod tests {
             ));
         }
         assert_eq!(bounded.waves().len(), 16);
-        // ensure the list API remains alloc-free to callers.
+        // 确保列表 API 对调用方保持无分配。
         let waves: Vec<_> = bounded.waves().to_vec();
         assert_eq!(waves.len(), 16);
     }

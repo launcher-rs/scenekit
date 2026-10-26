@@ -1,8 +1,7 @@
-//! Collider wireframe segments for the debug line pipeline.
+//! 供调试线段管线使用的碰撞体线框段。
 //!
-//! Produces raw `Vec3` vertex pairs so `scenekit-helpers` can stream them
-//! into its line builder without scenekit-physics depending on the helpers
-//! crate (the dependency points the other way).
+//! 输出原始的 `Vec3` 顶点对，便于 `scenekit-helpers` 把它们送入自己的线构建
+//! 器，而无需让 scenekit-physics 依赖 helpers crate（依赖方向是反过来的）。
 
 use alloc::vec::Vec;
 
@@ -11,13 +10,13 @@ use scenekit_math::{Transform, Vec3};
 use crate::colliders::ColliderShape;
 use crate::world::PhysicsWorld;
 
-/// Ring segments per full turn for circles in wireframes.
+/// 线框中整圆所用的分段数。
 pub const WIREFRAME_SEGMENTS: usize = 12;
 
-/// One wireframe segment: two endpoints.
+/// 一段线框：两个端点。
 pub type WireframeSeg = (Vec3, Vec3);
 
-/// Wireframe of one collider shape under a transform.
+/// 某一碰撞体形状在给定变换下的线框。
 #[must_use]
 pub fn debug_wireframe(shape: &ColliderShape, transform: &Transform) -> Vec<WireframeSeg> {
     match shape {
@@ -28,13 +27,13 @@ pub fn debug_wireframe(shape: &ColliderShape, transform: &Transform) -> Vec<Wire
             radius,
         } => wireframe_capsule(transform, *half_height, *radius),
         ColliderShape::Plane => {
-            // Local tile-sized wireframe; planes stay infinite in queries.
+            // 只画一小块的线框；平面在查询中依然是无限的。
             grid_square(transform.translation, 2.0)
         }
     }
 }
 
-/// Wireframes for every collider in a world, collider-id tagged.
+/// 世界中所有碰撞体的线框，并带有碰撞体 id 标记。
 #[must_use]
 pub fn debug_wireframe_world(
     world: &PhysicsWorld,
@@ -51,8 +50,7 @@ pub fn debug_wireframe_world(
     tagged
 }
 
-/// Closed planar ring: `to_point` receives raw offsets `(dx, dy)` and
-/// places the world position.
+/// 闭合的平面圆环：`to_point` 接收原始偏移 `(dx, dy)` 并给出世界位置。
 fn closed_ring(to_point: &dyn Fn(f32, f32) -> Vec3, segments: usize) -> Vec<WireframeSeg> {
     let span = core::f32::consts::PI * 2.0 / segments as f32;
     let mut ring = Vec::with_capacity(segments);
@@ -66,21 +64,21 @@ fn closed_ring(to_point: &dyn Fn(f32, f32) -> Vec3, segments: usize) -> Vec<Wire
     ring
 }
 
-/// `cos(angle) * radius` with the signed offset passed to ring callers.
+/// 给出带符号的 `cos(angle) * radius`，由圆环调用方使用。
 #[inline]
 #[must_use]
 fn radius_offset_x(angle: f32) -> f32 {
     scenekit_math::float::cos(angle) * 1.0
 }
 
-/// `sin(angle) * radius` with the signed offset passed to ring callers.
+/// 给出带符号的 `sin(angle) * radius`，由圆环调用方使用。
 #[inline]
 #[must_use]
 fn radius_offset_y(angle: f32) -> f32 {
     scenekit_math::float::sin(angle) * 1.0
 }
 
-/// Sphere wireframe: equator plus two meridians.
+/// 球体线框：赤道加两条经线。
 #[must_use]
 pub fn wireframe_sphere(center: Vec3, radius: f32) -> Vec<WireframeSeg> {
     let mut segs = Vec::new();
@@ -93,7 +91,7 @@ pub fn wireframe_sphere(center: Vec3, radius: f32) -> Vec<WireframeSeg> {
     segs
 }
 
-/// Wireframe of an axis-aligned box: 12 edges.
+/// 轴对齐盒子的线框：12 条棱。
 #[must_use]
 pub fn wireframe_box(center: Vec3, half: Vec3) -> Vec<WireframeSeg> {
     let corners = [
@@ -127,7 +125,7 @@ pub fn wireframe_box(center: Vec3, half: Vec3) -> Vec<WireframeSeg> {
         .collect()
 }
 
-/// Capsule wireframe: two cap rings plus four shaft rails.
+/// 胶囊线框：两个端帽圆环加四条柱面棱线。
 #[must_use]
 pub fn wireframe_capsule(
     transform: &Transform,
@@ -145,7 +143,7 @@ pub fn wireframe_capsule(
     segs.extend(closed_ring(&bottom_ring, WIREFRAME_SEGMENTS));
     segs.extend(closed_ring(&top_ring, WIREFRAME_SEGMENTS));
 
-    // Shaft rails connect the rings at quarter phases.
+    // 柱面棱线在四分相位处连接两个圆环。
     for phase in 0u32..4 {
         let angle = phase as f32 * (core::f32::consts::PI * 0.5);
         let offset = side1 * (radius * scenekit_math::float::cos(angle))
@@ -155,7 +153,7 @@ pub fn wireframe_capsule(
     segs
 }
 
-/// Plane grid wireframe: one square of `size` meters around a center.
+/// 平面网格线框：围绕中心的一个 `size` 米见方的正方形。
 #[must_use]
 fn grid_square(center: Vec3, size: f32) -> Vec<WireframeSeg> {
     let half = size * 0.5;
@@ -174,7 +172,7 @@ fn grid_square(center: Vec3, size: f32) -> Vec<WireframeSeg> {
     ]
 }
 
-/// Two side axes orthogonal to the capsule axis.
+/// 与胶囊轴正交的两条侧向轴。
 #[must_use]
 fn cap_basis(axis: Vec3) -> (Vec3, Vec3) {
     let helper = if axis.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
@@ -203,7 +201,7 @@ mod tests {
         let center = Vec3::new(5.0, 1.0, -2.0);
         let segs = wireframe_sphere(center, 0.7);
         assert_eq!(segs.len(), WIREFRAME_SEGMENTS * 3);
-        // Equator endpoints sit at center height, ring XZ radius exact.
+        // 赤道端点与中心等高，XZ 圆环半径精确。
         for (a, b) in segs.iter().take(WIREFRAME_SEGMENTS) {
             assert!((a.y - center.y).abs() < 1.0e-5);
             assert!((b.y - center.y).abs() < 1.0e-5);

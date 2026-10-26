@@ -1,15 +1,14 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! CPU-side water systems for scenekit.
+//! scenekit 的 CPU 端水面系统。
 //!
-//! This crate is the `v1.8.0` water layer: Gerstner wave fields, deformable
-//! surface geometry, Schlick fresnel reflectance, crest foam masks,
-//! underwater view tinting, and planar reflection helpers. It is
-//! **GPU-free** — the renderer `environment` feature packs wave/tint state
-//! into its `water_surface` WGSL pipeline and samples registered
-//! reflection/refraction render targets.
+//! 本 crate 是 `v1.8.0` 的水面层：Gerstner 波场、可变形表面几何、
+//! Schlick 菲涅耳反射率、波峰泡沫遮罩、水下视图色调，以及平面反射
+//! 辅助工具。它**不含任何 GPU 代码** —— 渲染器的 `environment` 特性
+//! 将波/色调状态打包进其 `water_surface` WGSL 管线，并采样已注册的
+//! 反射/折射渲染目标。
 //!
-//! # Quick start
+//! # 快速开始
 //!
 //! ```rust
 //! use scenekit_water::{ReflectionSetup, WaveField, WaterSurface, mirror_transform, reflected_camera};
@@ -19,11 +18,11 @@
 //! let surface = WaterSurface::new(WaveField::ocean_shore())
 //!     .with_config(scenekit_water::WaterConfig::new(64.0, 64.0, 32, 0.0));
 //!
-//! // CPU height preview (physics/collision reuse):
+//! // CPU 高度预览（可复用于物理/碰撞）：
 //! let crest = surface.height_at(2.0, -3.0, 0.75);
 //! assert!(crest.is_finite());
 //!
-//! // Reflection pass plumbing (renderer feature samples these targets):
+//! // 反射通道装配（渲染器特性采样这些目标）：
 //! let setup = ReflectionSetup::minimal(11);
 //! let mirror = mirror_transform(surface.config.plane_height);
 //! let camera = PerspectiveCamera::new(60.0, 16.0 / 9.0, 0.1, 400.0)
@@ -33,18 +32,18 @@
 //! assert!((mirrored.position.y + camera.position.y).abs() < 1.0e-5);
 //! ```
 //!
-//! # Feature flags
+//! # 特性标志
 //!
-//! | Feature | Effect |
+//! | 特性 | 作用 |
 //! |---------|--------|
-//! | `std` (default) | Enables the std allocator path shared workspace-wide |
-//! | `serde` | Serializes wave fields, foam, underwater views, and surfaces |
+//! | `std`（默认） | 启用全工作区共享的 std 分配器路径 |
+//! | `serde` | 序列化波场、泡沫、水下视图与水面 |
 //!
-//! # Renderer integration
+//! # 渲染器集成
 //!
-//! `register_water_surface` (renderer `environment` feature) consumes a
-//! [`WaterSurface`]: wave parameters, tint/fresnel/foam state, and an
-//! optional reflection/refraction target pair. See docs/api/scenekit-water.md.
+//! `register_water_surface`（渲染器 `environment` 特性）消费一个
+//! [`WaterSurface`]：波参数、色调/菲涅耳/泡沫状态，以及可选的
+//! 反射/折射目标对。参见 docs/api/scenekit-water.md。
 
 extern crate alloc;
 

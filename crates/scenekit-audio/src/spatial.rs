@@ -1,5 +1,4 @@
-//! Combines listener orientation, attenuation, panning, cones, and
-//! Doppler into one voice decision per frame.
+//! 把听者朝向、衰减、声像、方向锥与多普勒合并为每帧一条语音决策。
 
 use scenekit_math::Vec3;
 
@@ -8,29 +7,27 @@ use crate::doppler::DopplerModel;
 use crate::listener::AudioListener;
 use crate::source::{AudioChannel, AudioSource, PlaybackState};
 
-/// Cone parameters for direction-emitting sources.
+/// 定向声源的锥参数。
 ///
-/// Angles use the WebAudio convention, half-angles measured from the
-/// emission axis.
+/// 角度沿用 WebAudio 约定，半角自发射轴量起。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct DirectionalCone {
-    /// Half-angle inside which full gain applies, radians.
+    /// 内全增益半角，单位弧度。
     pub inner_angle: f32,
-    /// Half-angle outside which `outer_gain` applies, radians.
+    /// 超出此半角便应用 `outer_gain`，单位弧度。
     pub outer_angle: f32,
-    /// Gain applied outside the outer cone, `0..=1`.
+    /// 外锥之外应用的增益，`0..=1`。
     pub outer_gain: f32,
 }
 
 impl DirectionalCone {
-    /// Cone scale from the cosine between the emission axis and the ray to
-    /// the listener; full gain inside the inner cone, linear blend to
-    /// `outer_gain` between cones, and `outer_gain` past the outer cone.
+    /// 由发射轴与指向听者射线之间的夹角余弦得出锥缩放：内锥内为全增益，
+    /// 两锥之间线性混合到 `outer_gain`，外锥之外为 `outer_gain`。
     #[must_use]
     pub fn gain_at(&self, cos_angle: f32) -> f32 {
         if self.outer_angle >= self.inner_angle {
-            // WebAudio treats inner >= outer as an omnidirectional cone.
+            // WebAudio 把 inner >= outer 视作全向锥。
             if self.outer_gain >= 1.0 {
                 return 1.0;
             }
@@ -53,22 +50,22 @@ impl DirectionalCone {
     }
 }
 
-/// Human-ish ear model layout composition styles.
+/// 贴近人耳模型的布局组合风格。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[repr(u8)]
 pub enum SpeakerLayout {
-    /// Headphones or stereo speakers: strict left/right panning.
+    /// 耳机或立体声音箱：严格的左右声像。
     #[default]
     Stereo,
-    /// 2.1 systems routing the center to a dedicated speaker.
+    /// 2.1 系统，把中置路由到独立扬声器。
     StereoCenter,
-    /// Tagged 5.1-style layouts whose back channels stay unpanned.
+    /// 标记为 5.1 风格的布局，其后置声道不参与声像。
     Surround51,
 }
 
 impl SpeakerLayout {
-    /// Number of active speakers for bookkeeping.
+    /// 用于记账的活跃扬声器数量。
     #[inline]
     #[must_use]
     pub const fn speaker_count(self) -> u8 {
@@ -80,42 +77,42 @@ impl SpeakerLayout {
     }
 }
 
-/// Final routed decision for one source this frame.
+/// 本帧某个声源最终的路由决策。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SpatialDecision {
-    /// Whether the voice should produce sound right now.
+    /// 该语音此刻是否应当发声。
     pub audible: bool,
-    /// Positional panning weights, left before right.
+    /// 位置声像权重，左在右前。
     pub pan: [f32; 2],
-    /// Per-ear distance gain.
+    /// 逐耳的距离增益。
     pub distance: DistanceGain,
-    /// Doppler multiplier decided for this frame.
+    /// 本帧决定的多普勒乘数。
     pub frequency_multiplier: f32,
-    /// Signed closing velocity, m/s.
+    /// 带符号的接近速度，单位 m/s。
     pub radial_velocity: f32,
-    /// Cone scale factor applied to both ears.
+    /// 同时应用到两耳的锥缩放因子。
     pub cone_gain: f32,
-    /// Distance to the listener, meters.
+    /// 到听者的距离，单位米。
     pub distance_to_listener: f32,
 }
 
 impl SpatialDecision {
-    /// Route gain for the left channel after all filters `0..=1`.
+    /// 所有滤波之后左声道的路由增益 `0..=1`。
     #[inline]
     #[must_use]
     pub fn left_gain(&self) -> f32 {
         (self.pan[0].max(0.0) * self.distance.far * self.cone_gain).min(1.0)
     }
 
-    /// Route gain for the right channel after all filters `0..=1`.
+    /// 所有滤波之后右声道的路由增益 `0..=1`。
     #[inline]
     #[must_use]
     pub fn right_gain(&self) -> f32 {
         (self.pan[1].max(0.0) * self.distance.near * self.cone_gain).min(1.0)
     }
 
-    /// Flat center-channel gain for non-positional routes.
+    /// 非位置路由使用的平坦中置声道增益。
     #[inline]
     #[must_use]
     pub fn center_gain(&self) -> f32 {
@@ -123,20 +120,20 @@ impl SpatialDecision {
     }
 }
 
-/// Full stereo mix proposal, as the host audio engine consumes it.
+/// 完整的立体声混音提案，即宿主音频引擎所消费的形式。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SpatialMix {
-    /// Left gain `0..=1` after volume + pan + distance + cone.
+    /// 音量 + 声像 + 距离 + 方向锥之后的左声道增益 `0..=1`。
     pub left: f32,
-    /// Right gain `0..=1` after volume + pan + distance + cone.
+    /// 音量 + 声像 + 距离 + 方向锥之后的右声道增益 `0..=1`。
     pub right: f32,
-    /// Center/LFE gain after volume + distance + cone.
+    /// 音量 + 距离 + 方向锥之后的中置/LFE 增益。
     pub center: f32,
 }
 
 impl SpatialMix {
-    /// Silenced mix.
+    /// 静音混音。
     #[inline]
     #[must_use]
     pub const fn muted() -> Self {
@@ -148,10 +145,9 @@ impl SpatialMix {
     }
 }
 
-/// Computes the per-frame spatial decision for one source.
+/// 计算单个声源的逐帧空间决策。
 ///
-/// The function is pure: identical inputs always yield identical weights,
-/// which keeps the audio graph replayable and deterministic.
+/// 该函数是纯函数：相同的输入总产生相同的权重，这让音频图可回放且确定。
 #[must_use]
 pub fn compute_spatial_decision(
     listener: &AudioListener,
@@ -169,7 +165,7 @@ pub fn compute_spatial_decision(
         Vec3::ZERO
     };
 
-    // Rational-projected panning: cos between travel axis and head axes.
+    // 合理的投影声像：行进轴与头部轴之间的夹角余弦。
     let dot_right = right.dot(direction);
     let [pan_left, pan_right] = match source.channel {
         AudioChannel::Stereo => [
@@ -189,12 +185,11 @@ pub fn compute_spatial_decision(
         )),
     };
 
-    // Cone weight: sources emit along `direction`; the builtin cone is a
-    // WebAudio-style 30° inner / 150° outer beam with 0.25 rear gain.
+    // 方向锥权重：声源沿 `direction` 发射；内置锥是 WebAudio 风格的
+    // 内 30° / 外 150° 波束，后方增益 0.25。
     let cone_gain = cone_weight(source.direction, to_source);
 
-    // Doppler treats its `direction` as the wave-travel direction: the
-    // vector from the source toward the listener.
+    // 多普勒把它的 `direction` 当作波的传播方向：即从声源指向听者的向量。
     let to_listener = to_source * -1.0;
     let shift = doppler.shift(source.velocity, listener.velocity, to_listener);
 
@@ -209,7 +204,7 @@ pub fn compute_spatial_decision(
     }
 }
 
-/// Computes the final stereo mix, folding in source volume and master gain.
+/// 计算最终立体声混音，同时计入声源音量与总增益。
 #[must_use]
 pub fn compute_spatial_gain(listener: &AudioListener, source: &AudioSource) -> SpatialMix {
     let decision = compute_spatial_decision(
@@ -242,8 +237,7 @@ pub fn compute_spatial_gain(listener: &AudioListener, source: &AudioSource) -> S
     }
 }
 
-/// Cone weight for directional voices: full inside 30°, blending to 0.25
-/// at the 150° rear half-angle.
+/// 定向语音的默认锥：30° 内为全增益，向后半角 150° 混合到 0.25。
 #[must_use]
 fn default_cone() -> DirectionalCone {
     DirectionalCone {
@@ -253,7 +247,7 @@ fn default_cone() -> DirectionalCone {
     }
 }
 
-/// Building-block weight: cosine between the emission axis and listener ray.
+/// 基本构件权重：发射轴与听者射线之间的夹角余弦。
 #[must_use]
 fn cone_weight(emission_axis: Vec3, to_listener: Vec3) -> f32 {
     if emission_axis.length_squared() <= 1.0e-12 || to_listener.length_squared() <= 1.0e-12 {
@@ -262,7 +256,7 @@ fn cone_weight(emission_axis: Vec3, to_listener: Vec3) -> f32 {
     default_cone().gain_at(emission_axis.normalize().dot(to_listener.normalize()))
 }
 
-/// Lerps the two entries of a pan pair on `t`, pan pair maths only.
+/// 按 `t` 对声像对的每一项做线性插值，仅涉及声像计算。
 #[inline]
 #[must_use]
 pub fn blend_pan(a: [f32; 2], b: [f32; 2], t: f32) -> [f32; 2] {
@@ -358,7 +352,7 @@ mod tests {
     fn cone_softens_behind_the_source() {
         let listener = listener_at_zero();
         let mut source = playing_at(Vec3::new(0.0, 0.0, -4.0));
-        source.direction = Vec3::Z; // points away from the listener
+        source.direction = Vec3::Z; // 指向听者之外
         let decision = compute_spatial_decision(
             &listener,
             &source,

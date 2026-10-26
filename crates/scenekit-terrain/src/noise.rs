@@ -1,33 +1,33 @@
-//! Deterministic 2D value noise and fBm for heightmap generation.
+//! 用于高度图生成的确定性 2D 值噪声与 fBm。
 //!
-//! The generator is stateless: every sample is a pure function of
-//! `(seed, x, z, config)` so terrain builds identically on every host and in
-//! every thread order — matching the deterministic-simulation policy used by
-//! `scenekit-particles` in v1.7.0.
+//! 生成器是无状态的：每次采样都是 `(seed, x, z, config)` 的纯函数，
+//! 因此地形在任意主机、任意线程顺序下的构建结果一致。这一约定沿用了
+//! `scenekit-particles` 在 v1.7.0 中采用的确定性仿真策略，
+//! 即输出只取决于输入。
 
 use alloc::vec::Vec;
 
-/// Seamless 2D value noise configuration.
+/// 无缝平铺的 2D 值噪声配置。
 ///
-/// Frequencies are in cycles per meter; `amplitude` is applied by callers
-/// after fBm evaluation (fBm itself returns roughly `[-1, 1]`).
+/// 频率以每米周期数计；`amplitude` 由调用方在 fBm 求值之后施加
+/// （fBm 自身返回的大致范围是 `[-1, 1]`）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct NoiseConfig {
-    /// Integer seed mixed into every hashed coordinate.
+    /// 混入每个被哈希坐标的整数种子。
     pub seed: u64,
-    /// Base frequency in cycles per meter.
+    /// 以每米周期数计的基础频率。
     pub frequency: f32,
-    /// Octave count (clamped to at least one when sampled).
+    /// 倍频数量（采样时至少钳制为 1）。
     pub octaves: u32,
-    /// Frequency multiplier per octave.
+    /// 每个倍频的频率乘数。
     pub lacunarity: f32,
-    /// Amplitude multiplier per octave, usually `0.35..=0.75`.
+    /// 每个倍频的振幅乘数，通常取 `0.35..=0.75`。
     pub gain: f32,
 }
 
 impl NoiseConfig {
-    /// Creates a single-octave configuration at `frequency`.
+    /// 在 `frequency` 上创建单倍频配置。
     #[inline]
     pub const fn new(seed: u64, frequency: f32) -> Self {
         Self {
@@ -39,32 +39,32 @@ impl NoiseConfig {
         }
     }
 
-    /// Returns this configuration with `octaves` fractional octaves.
+    /// 返回把倍频数设为 `octaves` 的该配置。
     #[inline]
     pub const fn with_octaves(mut self, octaves: u32) -> Self {
         self.octaves = octaves;
         self
     }
 
-    /// Returns this configuration with the octave ratio `(lacunarity, gain)`.
+    /// 返回把倍频比例设为 `(lacunarity, gain)` 的该配置。
     #[inline]
     pub const fn with_lacunarity(mut self, lacunarity: f32) -> Self {
         self.lacunarity = lacunarity;
         self
     }
 
-    /// Returns this configuration with the octave gain.
+    /// 返回把倍频增益设为 `gain` 的该配置。
     #[inline]
     pub const fn with_gain(mut self, gain: f32) -> Self {
         self.gain = gain;
         self
     }
 
-    /// Evaluates the noise field at `(x, z)` meters in roughly `[-1, 1]`.
+    /// 在 `(x, z)` 米处求噪声场，结果大致落在 `[-1, 1]`。
     ///
-    /// Each octave samples value noise at a scaled position and accumulates
-    /// with `gain`; higher octaves contribute less detail. The sum stays
-    /// deterministic for a fixed `seed`.
+    /// 每个倍频在缩放后的位置采样值噪声，并以 `gain` 累加；倍频越高，
+    /// 贡献的细节越少。只要 `seed` 固定，累加和就是确定的，
+    /// 与求值顺序无关。
     #[must_use]
     pub fn sample(&self, x: f32, z: f32) -> f32 {
         // Octave count clamps to at least one so even `new()` sums a base
@@ -85,7 +85,7 @@ impl NoiseConfig {
         if total == 0.0 { 0.0 } else { value / total }
     }
 
-    /// Single-octave lattice value noise with smooth interpolation.
+    /// 带平滑插值的单倍频格点值噪声。
     #[inline]
     fn value_noise(seed: u64, x: f32, z: f32) -> f32 {
         let floor_x = Self::floor(x);
@@ -104,7 +104,7 @@ impl NoiseConfig {
         )
     }
 
-    /// std-free floor: truncate, then step down when truncation rounded up.
+    /// 不依赖 std 的 floor：先截断，若截断把值抬高了就再减 1。
     #[inline]
     const fn floor(value: f32) -> f32 {
         let truncated = value as i64 as f32;
@@ -115,7 +115,7 @@ impl NoiseConfig {
         }
     }
 
-    /// 52-bit safe mix of an integer seed and two lattice coordinates.
+    /// 整数种子与两个格点坐标的混合，结果保持在 52 位安全范围内。
     #[inline]
     fn hash(seed: u64, x: f32, z: f32) -> f32 {
         // Bit patterns of finite f32 coordinates hold ~1000 distinct
@@ -130,14 +130,14 @@ impl NoiseConfig {
         ((mixed & 0x00ff_ffff) as f32 / 16_777_216.0) * 2.0 - 1.0
     }
 
-    /// Quintic crumple applied before lattice interpolation.
+    /// 在格点插值之前施加的五次平滑曲线。
     #[inline]
     fn smoothstep(t: f32) -> f32 {
         let clamped = t.clamp(0.0, 1.0);
         clamped * clamped * clamped * (clamped * (clamped * 6.0 - 15.0) + 10.0)
     }
 
-    /// Smooth lattice corner blend.
+    /// 格点四角的平滑混合。
     #[inline]
     fn bilinear(a: f32, b: f32, c: f32, d: f32, su: f32, sv: f32) -> f32 {
         let top = a + (b - a) * su;
@@ -146,7 +146,7 @@ impl NoiseConfig {
     }
 }
 
-/// Fills `heights` (row-major, `width × depth`) from a noise configuration.
+/// 依据噪声配置填充 `heights`（行主序，`width × depth`）。
 #[must_use]
 pub fn noise_heights(width: u32, depth: u32, cell_size: f32, config: &NoiseConfig) -> Vec<f32> {
     let cell = if cell_size <= 0.0 { 1.0 } else { cell_size };

@@ -1,21 +1,21 @@
-//! Distance-based LOD band selection for chunked terrain.
+//! 分块地形基于距离的 LOD 距离带选择。
 
 use alloc::vec;
 use alloc::vec::Vec;
 
-/// One distance band of a [`LodPolicy`]: meshes closer than `max_distance`
-/// render at `level` (0 = highest detail).
+/// [`LodPolicy`] 的一个距离带：比 `max_distance` 更近的网格以 `level`
+/// 渲染（0 表示最高细节）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LodBand {
-    /// Chunks farther than this distance (meters) use the next band.
+    /// 超过此距离（米）的区块使用下一个距离带。
     pub max_distance: f32,
-    /// LOD level applied inside this band; `0` keeps full resolution.
+    /// 此距离带内应用的 LOD 级别；`0` 保持满分辨率。
     pub level: u32,
 }
 
 impl LodBand {
-    /// Creates a band; the distance is sanitized by `LodPolicy::new`.
+    /// 创建一个距离带；距离由 `LodPolicy::new` 进行清洗。
     #[inline]
     pub const fn new(max_distance: f32, level: u32) -> Self {
         Self {
@@ -25,12 +25,12 @@ impl LodBand {
     }
 }
 
-/// Ordered distance→level table for streaming chunk LOD decisions.
+/// 为流式加载区块 LOD 决策排序的距离→级别表。
 ///
-/// Bands are validated at construction: strictly increasing distances,
-/// clamped distances, and non-negative levels. `select(distance)` picks the
-/// first band whose `max_distance` covers the chunk distance; a band list
-/// that ends before infinity extends the last level forever.
+/// 距离带在构造时校验：严格递增的距离、钳制的距离、非负的级别。
+/// `select(distance)` 选取 `max_distance` 覆盖区块距离的第一个
+/// 距离带；未到无穷即结束的距离带列表会永久沿用最后一个
+/// 级别。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LodPolicy {
@@ -38,8 +38,8 @@ pub struct LodPolicy {
 }
 
 impl LodPolicy {
-    /// Builds a validated policy; `None` when `bands` is empty or not sorted
-    /// by strictly increasing `max_distance`.
+    /// 构造经过校验的策略；当 `bands` 为空或未按 `max_distance`
+    /// 严格递增排序时返回 `None`。
     #[must_use]
     pub fn new(bands: &[LodBand]) -> Option<Self> {
         if bands.is_empty() {
@@ -66,8 +66,8 @@ impl LodPolicy {
         Some(Self { bands: sanitized })
     }
 
-    /// A common 3-band default: full detail within 40 m, one step out to
-    /// 120 m, coarse beyond.
+    /// 常见的 3 带默认值：40 m 内满细节，向外一级到 120 m，
+    /// 更远为粗糙。
     #[must_use]
     pub fn default_three_band() -> Self {
         Self {
@@ -79,13 +79,13 @@ impl LodPolicy {
         }
     }
 
-    /// Returns the immutable band list.
+    /// 返回不可变的距离带列表。
     #[inline]
     pub fn bands(&self) -> &[LodBand] {
         &self.bands
     }
 
-    /// Returns the LOD level for a chunk-distance in meters.
+    /// 根据以米为单位的区块距离返回 LOD 级别。
     #[must_use]
     pub fn select(&self, distance: f32) -> u32 {
         let distance = distance.max(0.0);
@@ -97,7 +97,7 @@ impl LodPolicy {
         self.bands.last().map_or(0, |band| band.level.max(1))
     }
 
-    /// Mesh resolution produced by a `base`-vertex chunk at `level`.
+    /// 具有 `base` 个顶点的区块在 `level` 下产生的网格分辨率。
     #[must_use]
     #[inline]
     pub fn level_resolution(base: u32, level: u32) -> u32 {
@@ -113,7 +113,7 @@ impl LodPolicy {
         .max(2)
     }
 
-    /// Number of vertices per axis a `base`-vertex chunk places at `level`.
+    /// 具有 `base` 个顶点的区块在 `level` 下每个轴放置的顶点数。
     #[must_use]
     pub fn level_vertex_count(base: u32, level: u32) -> u32 {
         Self::level_resolution(base, level) + 1

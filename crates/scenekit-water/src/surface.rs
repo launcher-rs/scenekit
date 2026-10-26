@@ -1,9 +1,8 @@
-//! Configurable water surfaces and their deformed preview geometry.
+//! 可配置的水面及其变形预览几何。
 //!
-//! A [`WaterSurface`] owns the wave field, foam parameters, plane height,
-//! and the deep/shallow tint pair the renderer water pipeline expects. It
-//! can also bake a CPU geometry snapshot for previews, physics proxies, and
-//! headless tests; live rendering displaces in the vertex shader.
+//! [`WaterSurface`] 持有波场、泡沫参数、平面高度，以及渲染器水面管线
+//! 所期待的深水/浅水色调对。它还能烘焙 CPU 几何快照，用于预览、物理
+//! 代理与无头测试；实时渲染则在顶点着色器中位移。
 
 use alloc::vec::Vec;
 
@@ -16,23 +15,23 @@ use crate::fresnel::FresnelParams;
 use crate::underwater::UnderwaterView;
 use crate::waves::WaveField;
 
-/// Placement and tessellation knobs for one rectangular water patch.
+/// 一块矩形水域贴片的位置与细分参数。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaterConfig {
-    /// Centered patch width along X in meters.
+    /// 沿 X 居中放置的贴片宽度（米）。
     pub width: f32,
-    /// Centered patch depth along Z in meters.
+    /// 沿 Z 居中放置的贴片深度（米）。
     pub depth: f32,
-    /// Grid resolution per axis (`3..=256`); `N` yields `N+1` vertices per
-    /// axis and `N²` quads.
+    /// 每轴的网格分辨率（`3..=256`）；`N` 产生每轴 `N+1` 个顶点和
+    /// `N²` 个四边形。
     pub segments: u32,
-    /// Resting plane height in meters.
+    /// 静止平面高度（米）。
     pub plane_height: f32,
 }
 
 impl WaterConfig {
-    /// Creates a square patch config with clamped segments.
+    /// 创建细分值经钳制的正方形贴片配置。
     #[inline]
     #[must_use]
     pub fn new(width: f32, depth: f32, segments: u32, plane_height: f32) -> Self {
@@ -44,7 +43,7 @@ impl WaterConfig {
         }
     }
 
-    /// World-space bounds `(min_xz, max_xz)` of the patch.
+    /// 贴片的世界空间边界 `(min_xz, max_xz)`。
     #[inline]
     #[must_use]
     pub fn world_extents(&self) -> (Vec2, Vec2) {
@@ -55,37 +54,36 @@ impl WaterConfig {
     }
 }
 
-/// A deformable, foam-aware water plane.
+/// 可变形、带泡沫感知的水面平面。
 ///
-/// The CPU snapshot ( [`WaterSurface::geometry` ] ) drives previews and
-/// headless tests; the renderer displaces identically in its vertex shader
-/// using the same wave parameters packed into the water uniform.
+/// CPU 快照（ [`WaterSurface::geometry` ] ）驱动预览与无头测试；
+/// 渲染器使用打包进水面 uniform 的相同波参数，在其顶点着色器中以完全
+/// 相同的方式位移。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaterSurface {
-    /// Patch placement and tessellation.
+    /// 贴片位置与细分。
     pub config: WaterConfig,
-    /// Wave stack evaluated at sample time.
+    /// 采样时求值的波栈。
     pub waves: WaveField,
-    /// Crest foam mapping.
+    /// 波峰泡沫映射。
     pub foam: FoamParams,
-    /// Fresnel reflectance parameters.
+    /// 菲涅耳反射率参数。
     pub fresnel: FresnelParams,
-    /// Below-surface view tinting.
+    /// 水面以下视图的色调。
     pub underwater: UnderwaterView,
-    /// Deep-water absorption tint.
+    /// 深水吸收色调。
     pub deep_color: Color,
-    /// Shallow-water tint mixed near reflection grazing angles.
+    /// 在反射掠射角附近混合的浅水色调。
     pub shallow_color: Color,
-    /// Reflection strength `0..=1` (scales the mirror texture mix).
+    /// 反射强度 `0..=1`（缩放镜像纹理混合）。
     pub reflection_strength: f32,
-    /// Refraction strength `0..=1` (scales distortion when sampling the
-    /// refraction target).
+    /// 折射强度 `0..=1`（缩放采样折射目标时的畸变）。
     pub refraction_strength: f32,
 }
 
 impl WaterSurface {
-    /// A default 64×64 m, 32-segment patch supplied with `waves`.
+    /// 以 `waves` 提供的默认 64×64 米、32 段贴片。
     #[must_use]
     pub fn new(waves: WaveField) -> Self {
         Self {
@@ -101,7 +99,7 @@ impl WaterSurface {
         }
     }
 
-    /// Returns the surface with a new placement config.
+    /// 返回带有新位置配置的水面。
     #[inline]
     #[must_use]
     pub const fn with_config(mut self, config: WaterConfig) -> Self {
@@ -109,7 +107,7 @@ impl WaterSurface {
         self
     }
 
-    /// Returns the surface with new foam parameters.
+    /// 返回带有新泡沫参数的水面。
     #[inline]
     #[must_use]
     pub const fn with_foam(mut self, foam: FoamParams) -> Self {
@@ -117,7 +115,7 @@ impl WaterSurface {
         self
     }
 
-    /// Returns the surface with a tint pair `(deep, shallow)`.
+    /// 返回带有 `(deep, shallow)` 色调对的水面。
     #[inline]
     #[must_use]
     pub const fn with_tint(mut self, deep_color: Color, shallow_color: Color) -> Self {
@@ -126,7 +124,7 @@ impl WaterSurface {
         self
     }
 
-    /// Returns the surface with strength knobs `(reflection, refraction)`.
+    /// 返回带有强度旋钮 `(reflection, refraction)` 的水面。
     #[inline]
     #[must_use]
     pub fn with_strengths(mut self, reflection: f32, refraction: f32) -> Self {
@@ -135,14 +133,14 @@ impl WaterSurface {
         self
     }
 
-    /// Surface height at `(x, z)` in meters (waves + plane height).
+    /// `(x, z)` 处的水面高度（米，波 + 平面高度）。
     #[must_use]
     #[inline]
     pub fn height_at(&self, x: f32, z: f32, time: f32) -> f32 {
         self.config.plane_height + self.waves.height(Vec2::new(x, z), time)
     }
 
-    /// Resting-plane foam mask at `(x, z)`.
+    /// `(x, z)` 处静止平面的泡沫遮罩。
     #[must_use]
     #[inline]
     pub fn foam_at(&self, x: f32, z: f32, time: f32) -> f32 {
@@ -150,10 +148,10 @@ impl WaterSurface {
         self.foam.mask(sample.crest)
     }
 
-    /// Bakes the deformed patch into a CPU geometry (preview/physics).
+    /// 将变形后的贴片烘焙为 CPU 几何（预览/物理）。
     ///
-    /// Vertices run row-major facing +Y; normals reconstruct from the wave
-    /// field; UVs normalize the patch into `[0, 1]`² for texture mapping.
+    /// 顶点按行主序面向 +Y；法线由波场重建；UV 将贴片归一化到
+    /// `[0, 1]`² 以便纹理映射。
     #[must_use]
     pub fn geometry(&self, time: f32) -> Geometry {
         let min = self.config.world_extents().0;
@@ -247,7 +245,7 @@ mod tests {
                 (a.min(*h), b.max(*h))
             });
         assert!(max - min > 0.1, "waves displaced the surface");
-        // Ocean-shore amplitudes peak near ±4 m; keep a sane band with margin.
+        // 海浪岸线振幅峰值约 ±4 米；保留一个带余量的合理范围。
         assert!(max <= 5.0 && min >= -5.0, "surface stayed in a sane band");
     }
 

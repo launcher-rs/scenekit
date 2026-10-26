@@ -5,24 +5,24 @@ use std::vec::Vec;
 use crate::EDITOR_VERSION;
 use crate::shell::EditorSession;
 
-/// Current project metadata schema version.
+/// 当前的项目元数据 schema 版本。
 ///
-/// Hosts embed this inside `.scenekitproject` files; [`ProjectMetadata::upgrade_to_current`]
-/// migrates older files forward deterministically as the schema grows.
+/// 宿主把该值嵌入 `.scenekitproject` 文件中；[`ProjectMetadata::upgrade_to_current`]
+/// 会随 schema 增长，确定性地向前迁移旧文件。
 pub const PROJECT_SCHEMA_VERSION: u32 = 1;
 
-/// One scene reference inside a project.
+/// 项目中的一处场景引用。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SceneRoute {
-    /// Display name of the scene.
+    /// 场景的显示名称。
     pub name: String,
-    /// Asset path the scene loads from (or an editor-built scene name).
+    /// 场景加载来源的资源路径（或编辑器构建的场景名）。
     pub asset: String,
 }
 
 impl SceneRoute {
-    /// Route with both fields set.
+    /// 两个字段都已设置的路由。
     pub fn new(name: impl Into<String>, asset: impl Into<String>) -> Self {
         Self {
             name: name.into(),
@@ -31,28 +31,27 @@ impl SceneRoute {
     }
 }
 
-/// Versioned project metadata exchanged between editor hosts.
+/// 编辑器宿主之间交换的带版本项目元数据。
 ///
-/// Deliberately small: identity, authorship, schema version, and the scene
-/// route list. Scene graph *content* serializes through `scenekit-scene`; this
-/// record is the wrapper hosts save alongside or inside their files.
+/// 刻意保持精简：标识、作者、schema 版本以及场景路由列表。场景图的*内容*经
+/// `scenekit-scene` 序列化；本记录是宿主随其文件一并或于其中保存的外壳。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ProjectMetadata {
-    /// Project title (non-empty after trim).
+    /// 项目标题（trim 后非空）。
     pub title: String,
-    /// Author or team name.
+    /// 作者或团队名称。
     pub author: String,
-    /// Schema version this record validates against.
+    /// 本记录据以验证的 schema 版本。
     pub schema_version: u32,
-    /// Scene routes in save order.
+    /// 按保存顺序排列的场景路由。
     pub scenes: Vec<SceneRoute>,
-    /// scenekit editor version that produced the record.
+    /// 产生本记录的 scenekit 编辑器版本。
     pub created_with: String,
 }
 
 impl ProjectMetadata {
-    /// Fresh empty project with the current schema and editor versions.
+    /// 带有当前 schema 与编辑器版本的全新空项目。
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -63,7 +62,7 @@ impl ProjectMetadata {
         }
     }
 
-    /// Metadata describing one open session (title from the session).
+    /// 描述某个打开会话的元数据（标题取自会话）。
     pub fn from_session(session: &EditorSession) -> Self {
         Self {
             title: String::from(session.title()),
@@ -74,13 +73,13 @@ impl ProjectMetadata {
         }
     }
 
-    /// Append a scene route.
+    /// 追加一条场景路由。
     pub fn add_scene(&mut self, route: SceneRoute) {
         self.scenes.push(route);
     }
 
-    /// Validate invariants: non-empty title, unique non-empty route names,
-    /// non-empty route assets, and a supported schema version.
+    /// 验证不变量：标题非空、路由名称唯一且非空、路由资源非空，
+    /// 以及 schema 版本受支持。
     pub fn validate(&self) -> Result<(), ProjectError> {
         if self.title.trim().is_empty() {
             return Err(ProjectError::EmptyTitle);
@@ -101,11 +100,10 @@ impl ProjectMetadata {
         Ok(())
     }
 
-    /// Upgrade the schema note to the current version when possible.
+    /// 尽可能将 schema 版本升级到当前版本。
     ///
-    /// Schema v1 is the baseline, so this only reports whether anything
-    /// changed; future versions gain real migration steps. Downgrades and
-    /// unknown future versions error.
+    /// schema v1 是基线，因此本方法仅报告是否有变化；未来的版本才会有真正的迁移步骤。
+    /// 降级与未知的未来版本都会报错。
     pub fn upgrade_to_current(&mut self) -> Result<bool, ProjectError> {
         match self.schema_version {
             PROJECT_SCHEMA_VERSION => Ok(false),
@@ -117,13 +115,13 @@ impl ProjectMetadata {
         }
     }
 
-    /// Serialize to pretty JSON (feature `serde`).
+    /// 序列化为美化 JSON（feature `serde`）。
     #[cfg(feature = "serde")]
     pub fn to_json(&self) -> Result<String, ProjectError> {
         serde_json::to_string_pretty(self).map_err(|_| ProjectError::Serialization)
     }
 
-    /// Parse from JSON, validating afterwards (feature `serde`).
+    /// 从 JSON 解析，随后进行验证（feature `serde`）。
     #[cfg(feature = "serde")]
     pub fn from_json(text: &str) -> Result<Self, ProjectError> {
         let metadata: Self = serde_json::from_str(text).map_err(|_| ProjectError::Serialization)?;
@@ -132,18 +130,18 @@ impl ProjectMetadata {
     }
 }
 
-/// Validation and (de)serialization failures for project metadata.
+/// 项目元数据的验证与（反）序列化失败。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProjectError {
-    /// Title was empty or whitespace.
+    /// 标题为空或仅空白。
     EmptyTitle,
-    /// A scene route had an empty name or asset.
+    /// 某场景路由的名称或资源为空。
     EmptyRoute,
-    /// Two scenes shared a name.
+    /// 两个场景共用了一个名称。
     DuplicateScene,
-    /// The record's schema version is newer than this build.
+    /// 本记录的 schema 版本比此构建更新。
     UnsupportedSchema,
-    /// JSON encoding or decoding failed.
+    /// JSON 编码或解码失败。
     Serialization,
 }
 

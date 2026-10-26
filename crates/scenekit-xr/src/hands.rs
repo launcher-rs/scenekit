@@ -1,33 +1,33 @@
-//! Articulated hand tracking frames.
+//! 关节手部跟踪帧。
 
 use scenekit_input::{XrHand, XrTrackingStatus};
 use scenekit_math::{Quat, Vec3};
 
 use crate::controllers::XrPose;
 
-/// Number of hand joints the XR hand-tracking profile exposes.
+/// XR 手部跟踪配置所暴露的关节数量。
 pub const XR_HAND_JOINT_COUNT: usize = 26;
 
-/// Predicted joint slot indices for common pinch/grab detection.
+/// 常用捏合/抓握检测所预测的关节槽位索引。
 pub const JOINT_THUMB_TIP: usize = 4;
 pub const JOINT_INDEX_TIP: usize = 8;
-/// Joint-list position of the wrist.
+/// 手腕在关节列表中的位置。
 pub const JOINT_WRIST: usize = 0;
 
-/// One tracked hand joint: pose plus contact radius.
+/// 单个跟踪到的手部关节：姿态加接触半径。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrJointPose {
-    /// Joint pose in tracking space.
+    /// 跟踪空间中的关节姿态。
     pub pose: XrPose,
-    /// Estimated contact radius in meters.
+    /// 估计接触半径，米。
     pub radius: f32,
-    /// Whether the runtime reports this joint as tracked right now.
+    /// 运行时当前是否报告该关节已被跟踪。
     pub tracked: bool,
 }
 
 impl XrJointPose {
-    /// Creates a tracked joint pose with a radius.
+    /// 创建带半径的已跟踪关节姿态。
     #[inline]
     #[must_use]
     pub const fn tracked(pose: XrPose, radius: f32) -> Self {
@@ -38,7 +38,7 @@ impl XrJointPose {
         }
     }
 
-    /// Creates an untracked placeholder joint.
+    /// 创建未跟踪的占位关节。
     #[inline]
     #[must_use]
     pub const fn untracked() -> Self {
@@ -50,26 +50,26 @@ impl XrJointPose {
     }
 }
 
-/// One hand's skeleton frame plus grip/pinch predictions.
+/// 单手骨骼帧，附握持/捏合预测值。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrHandFrame {
-    /// Which hand this frame describes.
+    /// 本帧描述的是哪只手。
     pub hand: XrHand,
-    /// Per-joint poses, index-matched to the joint list in runtimes.
+    /// 各关节姿态，索引与运行时的关节列表一一对应。
     ///
-    /// Slot `0` is the wrist, followed by carpals, then digits.
+    /// 槽位 `0` 是手腕，随后是腕骨，再之后是手指。
     pub joints: [XrJointPose; XR_HAND_JOINT_COUNT],
-    /// Grip strength `0..=1` from a closed-fist classifier.
+    /// 握拳分类器给出的握持强度 `0..=1`。
     pub grip_strength: f32,
-    /// Pinch strength `0..=1` from a thumb-index distance classifier.
+    /// 拇指-食指距离分类器给出的捏合强度 `0..=1`。
     pub pinch_strength: f32,
-    /// Pose quality reported this frame.
+    /// 本帧上报的姿态质量。
     pub tracking: XrTrackingStatus,
 }
 
 impl XrHandFrame {
-    /// Creates an untracked hand frame for `hand`.
+    /// 为 `hand` 创建未跟踪的手部帧。
     #[inline]
     #[must_use]
     pub fn idle(hand: XrHand) -> Self {
@@ -82,15 +82,14 @@ impl XrHandFrame {
         }
     }
 
-    /// Returns the joint pose for `index`, `None` when out of bounds or
-    /// untracked.
+    /// 返回 `index` 对应的关节姿态；越界或未跟踪时返回 `None`。
     #[inline]
     #[must_use]
     pub fn joint(&self, index: usize) -> Option<&XrJointPose> {
         self.joints.get(index).filter(|joint| joint.tracked)
     }
 
-    /// Replaces one joint's pose and marks it tracked.
+    /// 替换指定关节的姿态并将其标记为已跟踪。
     #[inline]
     pub fn track_joint(&mut self, index: usize, pose: XrPose, radius: f32) {
         if let Some(slot) = self.joints.get_mut(index) {
@@ -98,8 +97,7 @@ impl XrHandFrame {
         }
     }
 
-    /// Returns the thumb-tip to index-tip distance in meters, `None` when
-    /// either endpoint is untracked.
+    /// 返回拇指尖到食指尖的距离，米；任一端点未跟踪时返回 `None`。
     #[inline]
     #[must_use]
     pub fn thumb_index_distance(&self) -> Option<f32> {
@@ -108,15 +106,14 @@ impl XrHandFrame {
         Some((index - thumb).length())
     }
 
-    /// Returns how many joints are tracked in this frame.
+    /// 返回本帧被跟踪的关节数量。
     #[inline]
     #[must_use]
     pub fn tracked_joints(&self) -> usize {
         self.joints.iter().filter(|joint| joint.tracked).count()
     }
 
-    /// Returns the world positions of all tracked joints, nearest first
-    /// alternating left-to-right for deterministic ordering.
+    /// 返回所有被跟踪关节的世界位置，按最近优先并从左到右排列，以保证顺序确定。
     #[must_use]
     pub fn tracked_positions(&self) -> alloc::vec::Vec<Vec3> {
         let mut positions: alloc::vec::Vec<Vec3> = self
@@ -133,14 +130,14 @@ impl XrHandFrame {
         positions
     }
 
-    /// Returns whether the hand's grip classifier fired strongly.
+    /// 返回该手的握持分类器是否已强触发。
     #[inline]
     #[must_use]
     pub fn is_gripping(&self) -> bool {
         self.grip_strength >= 0.5
     }
 
-    /// Returns whether the thumb-index pinch classifier fired strongly.
+    /// 返回拇指-食指捏合分类器是否已强触发。
     #[inline]
     #[must_use]
     pub fn is_pinching(&self) -> bool {

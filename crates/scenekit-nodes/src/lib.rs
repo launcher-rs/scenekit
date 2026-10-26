@@ -1,30 +1,25 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! Typed shader node graphs and node materials for scenekit.
+//! scenekit 的类型化着色器节点图与节点材质。
 //!
-//! `scenekit-nodes` is the optional shader-graph layer introduced in v1.6.0
-//! ("Shader Nodes And Node Materials"). A [`ShaderGraph`] is a validated
-//! directed acyclic graph of typed [`ShaderNodeKind`]s. Graphs are lowered by
-//! deterministic backends into WGSL (the primary target, matching the
-//! renderer's bind-group contract) or a constrained GLSL ES 3.00 subset for
-//! WebGL hosts. [`NodeMaterial`] wraps a graph plus live CPU state and
-//! implements the stable v1 [`scenekit_material::Material`] trait, so node
-//! materials flow through the same pipeline-key, sorting, and culling paths
-//! as built-in materials. [`PostNodeEffect`] lowers full-screen graphs for
-//! the post-processing stack.
+//! `scenekit-nodes` 是 v1.6.0（Shader Nodes And Node Materials）引入的可选着色器
+//! 图层。[`ShaderGraph`] 是由类型化的 [`ShaderNodeKind`] 构成、并通过校验的有向无环
+//! 图。图由确定性后端生成 WGSL（主目标，与渲染器的绑定组约定一致）或 WebGL 宿主
+//! 使用的受限 GLSL ES 3.00 子集。[`NodeMaterial`] 把图与实时 CPU 状态包装在一起，并
+//! 实现稳定的 v1 [`scenekit_material::Material`] trait，因此节点材质与内置材质走完全
+//! 相同的管线键、排序与剔除路径。[`PostNodeEffect`] 为后处理栈生成全屏图。
 //!
-//! **Feature flags**
+//! **特性开关**
 //!
-//! | Feature | Default | Description |
+//! | 特性 | 默认 | 说明 |
 //! | --- | --- | --- |
-//! | `std` | yes | Standard-library support. |
-//! | `serde` | no | Serialization for graphs, node materials, and post effects. |
-//! | `inspector` | no | `Inspectable` snapshot support for the egui/WASM inspector model. |
+//! | `std` | 是 | 标准库支持。 |
+//! | `serde` | 否 | 图、节点材质与后处理效果的序列化。 |
+//! | `inspector` | 否 | 供 egui/WASM 检视器模型使用的 `Inspectable` 快照支持。 |
 //!
-//! The crate compiles with `no_std`; the graph and both backends only
-//! require `alloc`.
+//! 本 crate 以 `no_std` 编译；图与两个后端只依赖 `alloc`。
 //!
-//! # Example
+//! # 示例
 //! ```
 //! use scenekit_material::Material as _;
 //! use scenekit_nodes::{LightingStyle, NodeMaterial, ShaderGraph, ShaderNodeKind, UniformInput};
@@ -39,9 +34,8 @@
 //! let _ = material.pipeline_key();
 //! ```
 //!
-//! Backends live in [`wgsl`] and [`glsl`]; renderer registration is exposed
-//! by the `scenekit` facade crate (feature `nodes`), and [`post`] chains into
-//! `scenekit-post`'s `NodeEffectProgram`.
+//! 后端位于 [`wgsl`] 与 [`glsl`]；渲染器注册由 `scenekit` facade crate（feature
+//! `nodes`）暴露，[`post`] 则接入 `scenekit-post` 的 `NodeEffectProgram`。
 
 extern crate alloc;
 

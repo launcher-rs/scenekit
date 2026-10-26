@@ -1,15 +1,15 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! CPU-side terrain systems for scenekit.
+//! scenekit 的 CPU 侧地形系统。
 //!
-//! This crate is the `v1.8.0` terrain layer: seeded heightmaps, chunked
-//! LOD mesh generation, splat weights on the vertex/texture channels,
-//! deterministic chunk streaming, and heightfield collision probing. It is
-//! **GPU-free** — chunk registration and the splat draw path live behind
-//! `scenekit-renderer`'s `environment` feature, and the material state lives
-//! in `scenekit-material`'s `TerrainMaterial`.
+//! 本 crate 是 `v1.8.0` 的地形层：带种子的高度图、分块 LOD 网格
+//! 生成、挂在顶点/纹理通道上的权重贴片、确定性的分块流式加载，
+//! 以及高度场碰撞检测。它**不依赖 GPU**——分块注册与权重贴片的
+//! 绘制路径位于 `scenekit-renderer` 的 `environment` 特性之后，
+//! 材质状态则存放在 `scenekit-material` 的
+//! `TerrainMaterial` 中。
 //!
-//! # Quick start
+//! # 快速上手
 //!
 //! ```rust
 //! use scenekit_terrain::{Heightmap, LodPolicy, TerrainConfig, TerrainGrid};
@@ -21,20 +21,20 @@
 //! assert!(geometry.vertex_count() > 0);
 //! ```
 //!
-//! # Feature flags
+//! # 特性开关
 //!
-//! | Feature | Effect |
+//! | 特性 | 作用 |
 //! |---------|--------|
-//! | `std` (default) | Enables the std allocator path shared workspace-wide |
-//! | `serde` | Serializes heightmaps, splat maps, and streaming state |
+//! | `std`（默认） | 启用全工作区共用的 std 分配器路径 |
+//! | `serde` | 序列化高度图、权重贴图与流式加载状态 |
 //!
-//! # Renderer integration
+//! # 与渲染器集成
 //!
-//! `TerrainGrid::chunk_geometry_with_splat` packs layer weights into vertex
-//! colors `r/g/b = layer 3/2/1`, `a = layer 0` (or a splat texture via the
-//! renderer slot). `register_terrain_material` (renderer) then draws chunks
-//! through the splat WGGL pipeline blending `TerrainMaterial` layers. See
-//! docs/api/scenekit-terrain.md for the full guide.
+//! `TerrainGrid::chunk_geometry_with_splat` 把图层权重打包进顶点颜色：
+//! `r/g/b = layer 3/2/1`，`a = layer 0`（也可经渲染器槽位使用权重贴片
+//! 纹理）。`register_terrain_material`（渲染器）随后通过权重贴片的
+//! WGGL 管线绘制分块，混合 `TerrainMaterial` 的各图层。完整指南
+//! 见 docs/api/scenekit-terrain.md。
 
 extern crate alloc;
 

@@ -1,19 +1,18 @@
-//! Standalone shader-node GLSL preflight for browser tooling (scenekit
-//! v1.6.0), behind the `nodes` feature.
+//! 面向浏览器工具的独立着色器节点 GLSL 预检（scenekit v1.6.0），位于 `nodes`
+//! 功能标志之后。
 //!
-//! Browser users submit a serialized [`scenekit_nodes::NodeMaterial`]; scenekit
-//! resolves the graph, generates both GLSL stages, and reports the first
-//! diagnostic without any GPU or renderer state. This lets the node editor
-//! surface compile results before anything is uploaded.
+//! 浏览器用户提交序列化的 [`scenekit_nodes::NodeMaterial`]；scenekit 解析图、
+//! 生成两个 GLSL 阶段，并报告第一条诊断信息，全程不涉及 GPU 或渲染器状态。
+//! 这样节点编辑器就能在任何内容上传之前呈现编译结果。
 
 use wasm_bindgen::prelude::*;
 
 use scenekit_nodes::{NodeMaterial, generate_material_glsl};
 
-/// Serialized `NodeMaterial` -> generated GLSL with a diagnostic, if any.
+/// 序列化的 `NodeMaterial` -> 生成的 GLSL，如有问题附带一条诊断信息。
 ///
-/// The returned [`NodeMaterialPreflight`] never throws: failures surface
-/// through its `error` getter so the editor UI can render them inline.
+/// 返回的 [`NodeMaterialPreflight`] 从不抛出异常：失败通过它的 `error` getter
+/// 呈现，便于编辑器界面内联显示。
 #[wasm_bindgen(js_name = compileNodeMaterialGlsl)]
 pub fn compile_node_material_glsl(material_json: &str) -> Result<NodeMaterialPreflight, JsValue> {
     let material: NodeMaterial = match serde_json::from_str(material_json) {
@@ -30,9 +29,9 @@ pub fn compile_node_material_glsl(material_json: &str) -> Result<NodeMaterialPre
     })
 }
 
-/// Validates a serialized `NodeMaterial` without generating shader code.
+/// 校验序列化的 `NodeMaterial`，不生成任何着色器代码。
 ///
-/// Returns `None` for a valid material, or the first diagnostic text.
+/// 材质有效时返回 `None`，否则返回第一条诊断文本。
 #[wasm_bindgen(js_name = validateNodeMaterialJson)]
 pub fn validate_node_material_json(material_json: &str) -> Result<Option<String>, JsValue> {
     let material: NodeMaterial = match serde_json::from_str(material_json) {
@@ -50,7 +49,7 @@ pub fn validate_node_material_json(material_json: &str) -> Result<Option<String>
     Ok(None)
 }
 
-/// Resolves and compiles one material into (vertex, fragment) GLSL.
+/// 解析并编译单个材质，得到（顶点、片元）GLSL。
 fn preflight(material: &NodeMaterial) -> Result<(String, String), String> {
     if !material.validate().is_empty() {
         let diagnostic = material.validate()[0].to_string();
@@ -64,7 +63,7 @@ fn preflight(material: &NodeMaterial) -> Result<(String, String), String> {
     ))
 }
 
-/// Preflight outcome exchanged with JavaScript.
+/// 与 JavaScript 交换的预检结果。
 #[wasm_bindgen]
 pub struct NodeMaterialPreflight {
     vertex_source: String,
@@ -74,25 +73,25 @@ pub struct NodeMaterialPreflight {
 
 #[wasm_bindgen]
 impl NodeMaterialPreflight {
-    /// Generated vertex stage; empty when the preflight failed.
+    /// 生成的顶点阶段；预检失败时为空。
     #[wasm_bindgen(getter)]
     pub fn vertex_source(&self) -> String {
         self.vertex_source.clone()
     }
 
-    /// Generated fragment stage; empty when the preflight failed.
+    /// 生成的片元阶段；预检失败时为空。
     #[wasm_bindgen(getter)]
     pub fn fragment_source(&self) -> String {
         self.fragment_source.clone()
     }
 
-    /// Whether both stages generated cleanly.
+    /// 两个阶段是否都干净地生成。
     #[wasm_bindgen(getter, js_name = ok)]
     pub fn ok(&self) -> bool {
         self.error.is_none()
     }
 
-    /// First diagnostic text, or `undefined` for a clean compile.
+    /// 第一条诊断文本；编译干净时为 `undefined`。
     #[wasm_bindgen(getter)]
     pub fn error(&self) -> Option<String> {
         self.error.clone()
@@ -100,7 +99,7 @@ impl NodeMaterialPreflight {
 }
 
 impl NodeMaterialPreflight {
-    /// Successful preflight payload.
+    /// 成功的预检负载。
     fn compiled(sources: (String, String)) -> Self {
         Self {
             vertex_source: sources.0,
@@ -109,7 +108,7 @@ impl NodeMaterialPreflight {
         }
     }
 
-    /// Failed preflight payload with an empty stage pair.
+    /// 失败的预检负载，带一对空的着色阶段。
     fn failed(message: String) -> Self {
         Self {
             vertex_source: String::new(),
@@ -153,8 +152,8 @@ mod tests {
 
     #[test]
     fn broken_graph_reports_port_diagnostics() {
-        // ScreenUv (Vec2) feeding Saturate expects a float or matching shape;
-        // the Vec2 -> vec4 saturate mismatch must surface as a diagnostic.
+        // 让 ScreenUv（Vec2）接入 Saturate，本应期望 float 或匹配的形状；
+        // Vec2 -> vec4 的 saturate 失配必须作为诊断信息呈现。
         let mut graph = ShaderGraph::new();
         let screen_uv = graph.push(ShaderNodeKind::ScreenUv);
         let flat = graph.chain(

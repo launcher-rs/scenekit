@@ -5,42 +5,41 @@ use scenekit_scene::{NodeKind, SceneGraph};
 
 use crate::{DrawSubmission, GpuScene, NodeMaterialSlot};
 
-/// Culling counters produced while collecting draw submissions.
+/// 收集绘制提交时产生的剔除计数器。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CullingStats {
-    /// Mesh nodes encountered in the scene.
+    /// 场景中遇到的网格节点。
     pub scene_meshes: u32,
-    /// Meshes accepted by culling.
+    /// 通过剔除的网格。
     pub visible_meshes: u32,
-    /// Meshes rejected by culling.
+    /// 被剔除拒绝的网格。
     pub culled_meshes: u32,
-    /// Environment nodes (terrain/sky/water) encountered in the scene.
+    /// 场景中遇到的环境节点（terrain/sky/water）。
     pub scene_environments: u32,
-    /// Environment nodes accepted by culling.
+    /// 通过剔除的环境节点。
     pub visible_environments: u32,
 }
 
-/// Environment draw submission generated from a terrain/sky/water node.
+/// 由 terrain/sky/water 节点生成的环境绘制提交。
 ///
-/// Geometry lives in the environment slot itself, so culling carries only
-/// the material id (the slot key), the node transform, and depth-sort data.
+/// 几何体存放于环境槽位本身，因此剔除只携带材质 id（槽位键）、
+/// 节点变换和深度排序数据。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct EnvironmentDrawSubmission {
-    /// Environment material id (slot key).
+    /// 环境材质 id（槽位键）。
     pub material_id: MaterialId,
-    /// Node world transform.
+    /// 节点世界变换。
     pub world_matrix: Mat4,
-    /// Distance from camera position to bounds center.
+    /// 相机位置到包围盒中心的距离。
     pub distance_to_camera: f32,
 }
 
-/// Collects visible mesh and environment draw submissions from a scene
-/// graph.
+/// 从场景图收集可见的网格与环境绘制提交。
 ///
-/// Mesh draws and environment draws come back separately; the renderer
-/// interleaves them (sky behind opaque meshes, terrain after opaque
-/// meshes, water before the particle phase).
+/// 网格绘制与环境绘制分别返回；渲染器将它们交错排布
+///（天空置于不透明网格之后，地形也置于不透明网格之后，
+/// 水置于粒子阶段之前）。
 pub fn collect_visible_draws(
     scene: &SceneGraph,
     gpu_scene: &GpuScene,

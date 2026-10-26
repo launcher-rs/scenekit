@@ -1,25 +1,22 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! Renderer-agnostic UI tooling for scenekit.
+//! 面向 scenekit 的、与渲染器无关的 UI 工具集。
 //!
-//! This crate is the CPU source of truth for editor-facing and debug-facing
-//! interfaces: anchor/edge layout math, docked panel stacks, rolling renderer
-//! statistics with budget policies, and the reusable tool widgets that editor
-//! panels are built from. It draws nothing itself — hosts (winit desktops,
-//! egui overlays, HTML/CSS on the web, WASM viewers) consume the emitted
-//! rectangles and text commands, so every runtime renders the same numbers
-//! from the same deterministic layout solve.
+//! 本 crate 是面向编辑器与面向调试界面的 CPU 侧权威来源：锚点/边距布局计算、
+//! 停靠式面板堆栈、带预算策略的滑动渲染统计，以及供编辑器面板构建所用的可复用
+//! 工具控件。它本身不做任何绘制——宿主（winit 桌面端、egui 叠加层、
+//! Web 上的 HTML/CSS、WASM 查看器）消费其发出的矩形与文本命令，
+//! 因此每个运行时都从同一个确定性的布局求解中得到同样的数值。
 //!
-//! Layout decisions are pure functions over `scenekit-math` geometry, the ring
-//! buffers are fixed capacity, and the widget state machines allocate only
-//! for text buffers and overlay commands, keeping the crate usable on
-//! embedded and browser targets.
+//! 布局决策是基于 `scenekit-math` 几何的纯函数，环形缓冲区容量固定，
+//! 控件状态机只为文本缓冲区和叠加层命令分配内存，
+//! 从而使本 crate 可用于嵌入式与浏览器目标。
 //!
-//! - `layout`: anchors, edges, safe areas, and density scaling.
-//! - `panel`: docked side/top/bottom/floating panels and the space solver.
-//! - `stats`: rolling frame/draw-call/triangle windows with budget warnings.
-//! - `widget`: toggles, sliders, buttons, text buffers, and focus chains.
-//! - `overlay`: bounded per-frame draw-command composition.
+//! - `layout`：锚点、边距、安全区与密度缩放。
+//! - `panel`：停靠的左/右/上/下/浮动面板及空间求解器。
+//! - `stats`：带预算警告的帧/绘制调用/三角形滑动窗口。
+//! - `widget`：开关、滑块、按钮、文本缓冲区与焦点链。
+//! - `overlay`：有界的每帧绘制命令组合。
 
 extern crate alloc;
 
@@ -29,7 +26,7 @@ mod panel;
 mod stats;
 mod widget;
 
-/// Crate version reported for UI tooling and wasm inspector overlays.
+/// 供 UI 工具与 wasm 检查器叠加层报告的 crate 版本。
 pub const UI_VERSION: &str = "1.10.0";
 
 pub use layout::{Anchor, Edges, Rect, UiScale, safe_rect};

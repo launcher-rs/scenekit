@@ -1,33 +1,33 @@
-//! The spatial hearing point of the system.
+//! 系统的空间听觉基准点。
 
 use scenekit_math::Vec3;
 
-/// Maximum number of positional sources a listener processes per frame.
+/// 单个听者每帧处理的位置声源上限。
 ///
-/// Keeping the budget fixed keeps the spatial mix deterministic and makes
-/// the WGSL uniform layout trivially packable.
+/// 固定这份预算能让空间混音保持确定，也让 WGSL uniform 布局
+/// 易于打包。
 pub const AUDIO_LISTENER_MAX_SOURCES: usize = 32;
 
-/// Head and ear state used by every spatialization model.
+/// 所有空间化模型共用的头部与双耳状态。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct AudioListener {
-    /// Opaque listener identifier.
+    /// 不透明的听者标识。
     pub id: scenekit_core::AudioListenerId,
-    /// World position of the listener's head.
+    /// 头部在世界空间中的位置。
     pub position: Vec3,
-    /// Forward axis (typically the head's gaze).
+    /// 前向轴（通常是视线方向）。
     pub forward: Vec3,
-    /// Up axis; mutually orthogonal with `forward` after building.
+    /// 上方向轴；构造后与 `forward` 互相正交。
     pub up: Vec3,
-    /// Head velocity for Doppler, in m/s.
+    /// 用于多普勒计算的头部速度，单位 m/s。
     pub velocity: Vec3,
-    /// Global master gain applied after per-source mixing `0..=1`.
+    /// 逐声源混音之后应用的总输出增益 `0..=1`。
     pub master_gain: f32,
 }
 
 impl AudioListener {
-    /// Creates a listener with a stable default id and scene orientation.
+    /// 以稳定的默认 id 和场景朝向创建听者。
     #[must_use]
     pub fn at(position: Vec3) -> Self {
         Self {
@@ -40,8 +40,8 @@ impl AudioListener {
         }
     }
 
-    /// Builds the listener from head axes, orthonormalizing `forward`
-    /// against `up` for deterministic matte-looking ears.
+    /// 由头部轴构建听者，把 `forward` 相对 `up` 正交化，
+    /// 以获得确定的、哑光般的双耳效果。
     #[must_use]
     pub fn axes(position: Vec3, forward: Vec3, up: Vec3) -> Self {
         let forward = if forward.length_squared() <= 1.0e-12 {
@@ -65,7 +65,7 @@ impl AudioListener {
         }
     }
 
-    /// Returns the listener with a new world position.
+    /// 返回带新的世界位置的听者。
     #[inline]
     #[must_use]
     pub fn with_position(mut self, position: Vec3) -> Self {
@@ -73,7 +73,7 @@ impl AudioListener {
         self
     }
 
-    /// Returns the listener with a new head velocity.
+    /// 返回带新的头部速度的听者。
     #[inline]
     #[must_use]
     pub const fn with_velocity(mut self, velocity: Vec3) -> Self {
@@ -81,7 +81,7 @@ impl AudioListener {
         self
     }
 
-    /// Returns the listener with a new master gain in `0..=1`.
+    /// 返回带新的总增益（`0..=1`）的听者。
     #[inline]
     #[must_use]
     pub const fn with_master_gain(mut self, gain: f32) -> Self {
@@ -89,7 +89,7 @@ impl AudioListener {
         self
     }
 
-    /// Returns the listener with a new id.
+    /// 返回带新 id 的听者。
     #[inline]
     #[must_use]
     pub const fn with_id(mut self, id: scenekit_core::AudioListenerId) -> Self {
@@ -97,7 +97,7 @@ impl AudioListener {
         self
     }
 
-    /// Right ear axis after orthonormalization.
+    /// 正交化之后的右耳轴。
     #[inline]
     #[must_use]
     pub fn right(&self) -> Vec3 {
@@ -109,14 +109,14 @@ impl AudioListener {
         }
     }
 
-    /// Center-channel share used while distributing power around the head.
+    /// 绕头部分配功率时使用的中置声道份额。
     #[inline]
     #[must_use]
     pub const fn scale_hint(&self) -> f32 {
         CENTER_CHANNEL_WEIGHT
     }
 
-    /// True when the head orientation is degenerate and needs rebuilding.
+    /// 头部朝向退化、需要重建时为真。
     #[inline]
     #[must_use]
     pub fn orientation_is_degenerate(&self) -> bool {
@@ -133,7 +133,7 @@ impl Default for AudioListener {
     }
 }
 
-/// One-third constant used when distributing center-channel power.
+/// 分配中置声道功率时使用的三分之一常量。
 pub const CENTER_CHANNEL_WEIGHT: f32 = 1.0 / 3.0;
 
 #[cfg(test)]
@@ -161,7 +161,7 @@ mod tests {
 
     #[test]
     fn degenerate_up_falls_back() {
-        // Parallel forward/up is a degenerate basis.
+        // forward 与 up 平行是退化基底。
         let listener = AudioListener::axes(Vec3::ZERO, Vec3::Y, Vec3::Y);
         assert!(listener.orientation_is_degenerate());
         let up = listener.up;

@@ -1,10 +1,10 @@
-//! Chunked terrain mesh generation with per-chunk LOD geometry.
+//! 带逐区块 LOD 几何的分块地形网格生成。
 //!
-//! The world is split into a `chunks × chunks` grid; every chunk maps to a
-//! [`scenekit_mesh::Geometry`] whose resolution follows a [`LodPolicy`] level.
-//! Splat weights ride the vertex-color channel `r/g/b = layer 1/2/3` with
-//! `a = layer 0` when `TerrainGrid::generate_with_splat` is used, matching
-//! the scenekit terrain WGSL convention.
+//! 世界被划分为 `chunks × chunks` 网格；每个区块映射到一个
+//! [`scenekit_mesh::Geometry`]，其分辨率遵循某个 [`LodPolicy`] 层级。
+//! 权重贴片沿顶点颜色通道承载，`r/g/b = 图层 1/2/3`、`a = 图层 0`，
+//! 使用 `TerrainGrid::generate_with_splat` 时如此，与 scenekit 地形
+//! 的 WGSL 约定一致。
 
 use alloc::vec::Vec;
 
@@ -16,20 +16,20 @@ use scenekit_math::float::sqrt;
 use crate::heightmap::Heightmap;
 use crate::lod::LodPolicy;
 
-/// Geometry settings for one generated terrain world.
+/// 单个已生成地形世界的几何设置。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainConfig {
-    /// Chunks along each axis (square chunk count).
+    /// 每个轴上的区块数（总数呈正方形）。
     pub chunk_count: u32,
-    /// Base vertex resolution per chunk axis at LOD 0; clamped to `2..=256`.
+    /// LOD 0 时每个区块每轴的基准顶点分辨率；钳制到 `2..=256`。
     pub base_resolution: u32,
-    /// LOD policy used when callers resolve per-chunk levels.
+    /// 调用方解析逐区块层级时所使用的细节层次策略。
     pub lod: LodPolicy,
 }
 
 impl TerrainConfig {
-    /// Creates a chunked configuration; invalid knobs clamp to safe values.
+    /// 创建分块配置；非法参数会被钳制到安全值。
     #[inline]
     pub fn new(chunk_count: u32, base_resolution: u32, lod: LodPolicy) -> Self {
         Self {
@@ -40,24 +40,24 @@ impl TerrainConfig {
     }
 }
 
-/// One registered terrain cell.
+/// 一个已注册的地形单元。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainChunk {
-    /// Grid column of this chunk (0 based).
+    /// 该区块的网格列（从 0 开始）。
     pub chunk_x: u32,
-    /// Grid row of this chunk (0 based).
+    /// 该区块的网格行（从 0 开始）。
     pub chunk_z: u32,
-    /// World-space min corner of the chunk in meters.
+    /// 区块世界空间最小角点，单位为米。
     pub min_x: f32,
-    /// World-space min depth edge of the chunk in meters.
+    /// 区块世界空间最小深度边，单位为米。
     pub min_z: f32,
-    /// Chunk footprint per axis in meters (equal on both axes).
+    /// 每轴的区块占地，单位为米（两轴相等）。
     pub chunk_size: f32,
 }
 
 impl TerrainChunk {
-    /// Distance from a world point to the chunk AABB (0 when inside).
+    /// 世界点到区块 AABB 的距离（在内部时为 0）。
     #[must_use]
     pub fn distance_from(&self, world_x: f32, world_z: f32) -> f32 {
         let max_x = self.min_x + self.chunk_size;
@@ -68,7 +68,7 @@ impl TerrainChunk {
     }
 }
 
-/// The generated chunk list for one heightmap.
+/// 某个高度图所生成的区块列表。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TerrainGrid {
@@ -78,10 +78,10 @@ pub struct TerrainGrid {
 }
 
 impl TerrainGrid {
-    /// Splits `map` into `config.chunk_count²` chunks.
+    /// 将 `map` 划分为 `config.chunk_count²` 个区块。
     ///
-    /// The heightmap's world footprint must cover the chunk lattice: chunk
-    /// size equals `world_width / chunk_count` along X, mirroring depth.
+    /// 高度图的世界占地必须覆盖区块格网：区块尺寸沿 X 等于
+    /// `world_width / chunk_count`，深度方向同理。
     #[must_use]
     pub fn generate(map: &Heightmap, config: TerrainConfig) -> Self {
         let span = (map.world_width() + map.world_depth()) * 0.5;
@@ -105,31 +105,31 @@ impl TerrainGrid {
         }
     }
 
-    /// The source heightmap snapshot.
+    /// 源高度图的快照。
     #[inline]
     pub const fn map(&self) -> &Heightmap {
         &self.map
     }
 
-    /// The generation configuration.
+    /// 生成所使用的配置。
     #[inline]
     pub const fn config(&self) -> &TerrainConfig {
         &self.config
     }
 
-    /// The chunk descriptors in row-major order.
+    /// 按行主顺序排列的区块描述符。
     #[inline]
     pub fn chunks(&self) -> &[TerrainChunk] {
         &self.chunks
     }
 
-    /// Chunk count along one axis.
+    /// 单个轴上的区块数。
     #[inline]
     pub const fn chunk_count(&self) -> u32 {
         self.config.chunk_count
     }
 
-    /// Alias-complete world AABB spanning every chunk.
+    /// 跨越所有区块的完整世界 AABB。
     #[must_use]
     pub fn world_aabb(&self) -> Aabb {
         let raw = self.map.world_bounds();
@@ -148,7 +148,7 @@ impl TerrainGrid {
         }
     }
 
-    /// Chunk count as usize for bounds math (`>= 1`).
+    /// 用于包围范围计算的区块数（`>= 1`）。
     #[inline]
     const fn check_count(&self) -> u32 {
         if self.config.chunk_count == 0 {
@@ -158,7 +158,7 @@ impl TerrainGrid {
         }
     }
 
-    /// LOD level picked by the grid policy for a chunk distance.
+    /// 给定区块距离，由网格策略选定的 LOD 层级。
     #[must_use]
     pub fn level_for_distance(&self, chunk_index: usize, world_x: f32, world_z: f32) -> u32 {
         match self.chunks.get(chunk_index) {
@@ -170,25 +170,25 @@ impl TerrainGrid {
         }
     }
 
-    /// Generates one chunk at a LOD level; identical parameters always
-    /// produce identical geometry.
+    /// 以某个 LOD 层级生成一个区块；相同的参数总是
+    /// 产生相同的几何。
     ///
-    /// Vertices follow the world lattice; heights sample the map bilinearly
-    /// so LOD levels never crack at seams more than a fraction of the map's
-    /// own sampling error. UVs map the full world footprint, so splat
-    /// textures chain across chunks seamlessly.
+    /// 顶点遵循世界格网；高度用双线性方式对高度图采样，因此各 LOD
+    /// 层级在接缝处的开裂不会超过高度图自身采样误差的一小部分。
+    /// UV 覆盖完整的世界占地，所以权重贴片纹理能在区块之间
+    /// 无缝地衔接起来。
     #[must_use]
     pub fn chunk_geometry(&self, chunk_index: usize, level: u32) -> Option<Geometry> {
         let chunk = self.chunks.get(chunk_index)?;
         Some(self.build_chunk_geometry(chunk, level, &|_, _, _| None))
     }
 
-    /// Same as [`TerrainGrid::chunk_geometry`] with a splat-weight callback.
+    /// 与 [`TerrainGrid::chunk_geometry`] 相同，只是带有权重贴片回调。
     ///
-    /// `splat` returns an optional normalized `[w0, w1, w2, w3]` per world
-    /// `(x, z, height)`; a `None` return falls back to flat layer 0. Weights
-    /// ride the vertex-color channel in the WGSL order `(w3, w2, w1, w0)`
-    /// remapped to `(r, g, b, a)`.
+    /// `splat` 针对世界 `(x, z, height)` 返回一个可选的归一化
+    /// `[w0, w1, w2, w3]`；返回 `None` 则回退为平坦的图层 0。权重沿
+    /// 顶点颜色通道承载，按 WGSL 顺序 `(w3, w2, w1, w0)`
+    /// 重映射为 `(r, g, b, a)`。
     #[must_use]
     pub fn chunk_geometry_with_splat(
         &self,
@@ -264,7 +264,7 @@ impl TerrainGrid {
     }
 }
 
-/// Splat weights `{ (w3, w2, w1, w0) -> (r, g, b, a) }` packed for the GPU.
+/// 为 GPU 打包的权重贴片 `{ (w3, w2, w1, w0) -> (r, g, b, a) }`。
 #[inline]
 fn splat_color(weights: &[f32; 4]) -> scenekit_core::Color {
     scenekit_core::Color::rgba(weights[3], weights[2], weights[1], weights[0])

@@ -1,39 +1,38 @@
-//! Kinematic character controller with ground detection and slopes.
+//! 带地面检测与斜坡支持的运动学角色控制器。
 
 use scenekit_math::{Transform, Vec3};
 
 use crate::colliders::ColliderShape;
 use crate::world::PhysicsWorld;
 
-/// Default step offset, meters.
+/// 默认台阶偏移，米。
 pub const PHYSICS_DEFAULT_STEP_OFFSET: f32 = 0.35;
 
-/// Steepest climbable slope, radians (≈50°).
+/// 可攀爬的最陡坡度，弧度（约 50°）。
 pub const PHYSICS_MAX_CLIMBABLE_SLOPE: f32 = 0.8727;
 
-/// Vertical speed below which a ground-probe hit counts as standing.
+/// 竖直速度低于该值时，地面探测命中才算作站立。
 ///
-/// A probe hit while the body still climbs faster than this is a launch
-/// frame, not grounded support: re-attaching there would re-arm the jump
-/// branch every frame and let the character fly at launch speed.
+/// 若刚体上升速度快过该值时探测才命中，那是起飞帧而非着地支撑：此时重新
+/// 贴地会让跳跃分支每帧都被重新触发，角色就会带着起飞速度一直飞出去。
 pub const PHYSICS_GROUND_REATTACH_SPEED: f32 = 0.1;
 
-/// Player input snapshot consumed by the controller each frame.
+/// 控制器每帧消费的玩家输入快照。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CharacterInput {
-    /// Horizontal wish direction in world space, unit length or zero.
+    /// 世界空间中的期望水平方向，单位长度或零向量。
     pub wish_direction: Vec3,
-    /// Desired ground speed, m/s.
+    /// 期望的地面移动速度，m/s。
     pub speed: f32,
-    /// Jump trigger for this frame.
+    /// 本帧的跳跃触发。
     pub jump: bool,
-    /// World delta time, seconds.
+    /// 世界时间步长，秒。
     pub dt: f32,
 }
 
 impl CharacterInput {
-    /// No-op frame.
+    /// 空操作的一帧。
     #[inline]
     #[must_use]
     pub const fn idle(dt: f32) -> Self {
@@ -45,7 +44,7 @@ impl CharacterInput {
         }
     }
 
-    /// Sanitized move command.
+    /// 经过清理的移动指令。
     #[must_use]
     pub fn move_towards(direction: Vec3, speed: f32, dt: f32) -> Self {
         Self {
@@ -61,20 +60,20 @@ impl CharacterInput {
     }
 }
 
-/// Ground contact state for the previous frame.
+/// 上一帧的地面接触状态。
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct GroundContact {
-    /// Standing on geometry this frame.
+    /// 本帧是否站在几何体上。
     pub landed: bool,
-    /// Ground normal if landed, else `+Y`.
+    /// 着地时为地面法线，否则为 `+Y`。
     pub normal: Vec3,
-    /// Was airborne last frame; used for landing events.
+    /// 上一帧是否腾空；用于产生落地事件。
     pub just_landed: bool,
 }
 
 impl GroundContact {
-    /// Airborne state.
+    /// 腾空状态。
     #[inline]
     #[must_use]
     pub const fn airborne() -> Self {
@@ -85,7 +84,7 @@ impl GroundContact {
         }
     }
 
-    /// Slope angle extracted from the ground normal, radians.
+    /// 由地面法线求出的坡度角，弧度。
     #[inline]
     #[must_use]
     pub fn slope(&self) -> f32 {
@@ -94,37 +93,37 @@ impl GroundContact {
     }
 }
 
-/// Header-safe acos, clamped; deterministic CPU path.
+/// 先钳制再求 acos，避免定义域问题；确定性 CPU 路径。
 #[inline]
 #[must_use]
 fn scenekit_authored_acos(value: f32) -> f32 {
     scenekit_math::float::acos(value.clamp(-1.0, 1.0))
 }
 
-/// Kinematic capsule controller operating on one `PhysicsWorld`.
+/// 作用于单个 `PhysicsWorld` 的运动学胶囊控制器。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CharacterState {
-    /// Body id the controller drives; created externally with a capsule.
+    /// 控制器驱动的刚体 id；需在外部用胶囊碰撞体创建。
     pub body: scenekit_core::PhysicsBodyId,
-    /// Capsule geometry expected from the body's collider.
+    /// 期望该刚体碰撞体具有的胶囊尺寸。
     pub radius: f32,
-    /// Capsule half height above the inner segment.
+    /// 胶囊内部线段的半高度。
     pub half_height: f32,
-    /// Movement settings.
+    /// 移动相关设置。
     pub step_offset: f32,
-    /// Max climbable slope angle, radians.
+    /// 可攀爬的最大坡度角，弧度。
     pub max_slope: f32,
-    /// Gravity magnitude while airborne, m/s².
+    /// 腾空时的重力大小，m/s²。
     pub gravity: f32,
-    /// Jump impulse speed, m/s.
+    /// 跳跃冲量对应的速度，m/s。
     pub jump_speed: f32,
-    /// Ground bookkeeping.
+    /// 地面记账。
     pub ground: GroundContact,
 }
 
 impl CharacterState {
-    /// Builds a controller plan over a pre-existing capsule body.
+    /// 基于已有的胶囊刚体构建控制器计划。
     #[must_use]
     pub fn new(body: scenekit_core::PhysicsBodyId, radius: f32, half_height: f32) -> Self {
         Self {
@@ -139,7 +138,7 @@ impl CharacterState {
         }
     }
 
-    /// Returns the controller with new step offset.
+    /// 返回设置了新台阶偏移的控制器。
     #[inline]
     #[must_use]
     pub const fn with_step_offset(mut self, offset: f32) -> Self {
@@ -147,7 +146,7 @@ impl CharacterState {
         self
     }
 
-    /// Returns the controller with new gravity magnitude.
+    /// 返回设置了新重力大小的控制器。
     #[inline]
     #[must_use]
     pub const fn with_gravity(mut self, gravity: f32) -> Self {
@@ -155,7 +154,7 @@ impl CharacterState {
         self
     }
 
-    /// Returns the controller with new jump speed.
+    /// 返回设置了新跳跃速度的控制器。
     #[inline]
     #[must_use]
     pub const fn with_jump_speed(mut self, speed: f32) -> Self {
@@ -163,11 +162,10 @@ impl CharacterState {
         self
     }
 
-    /// Runs one `move_and_slide` frame deterministically.
+    /// 确定性地执行一帧 `move_and_slide`。
     ///
-    /// Movement is horizontal-first (wish velocity), then vertical
-    /// (gravity or jump). Ground positions are restored from ray probes
-    /// so characters stay glued to slopes without tunneling.
+    /// 移动先处理水平方向（期望速度），再处理竖直方向（重力或跳跃）。地面位置
+    /// 由射线探测恢复，使角色紧贴斜坡而不会穿透。
     pub fn move_and_slide(
         &mut self,
         world: &mut PhysicsWorld,
@@ -182,13 +180,12 @@ impl CharacterState {
             None => return CharacterStepResult::idle(false),
         };
 
-        // Horizontal displacement from the wish direction.
+        // 由期望方向得到的水平位移。
         let horizontal = input.wish_direction * input.speed * dt;
         let was_landed = self.ground.landed;
 
-        // Probe the ground below the feet through world colliders only
-        // (a ray that starts inside our own capsule always strikes its
-        // own exit face and would pin the character midair).
+        // 只经由世界碰撞体探测脚下的地面（起点位于自身胶囊内的射线总会打中
+        // 自身的出射面，从而把角色钉在半空中）。
         let origin = body.transform.translation;
         let foot_probe = origin + Vec3::new(0.0, -(self.half_height + self.radius * 0.5), 0.0);
         let probe = scenekit_math::Ray3::new(foot_probe, Vec3::new(0.0, -1.0, 0.0));
@@ -196,18 +193,17 @@ impl CharacterState {
             .cast_ray_excluding(probe, self.radius + self.step_offset, self.body)
             .map(|hit| (hit.distance, hit.normal));
 
-        // Re-attach only when not still climbing: a probe hit while the
-        // body rises faster than [`PHYSICS_GROUND_REATTACH_SPEED`] is a
-        // launch frame, not standing support.
+        // 只在并未继续上升时重新贴地：刚体上升速度快过
+        // [`PHYSICS_GROUND_REATTACH_SPEED`] 时的探测命中属于起飞帧，不是站立支撑。
         let mut landed =
             ground_hit.is_some() && body.linear_velocity.y <= PHYSICS_GROUND_REATTACH_SPEED;
         let ground_normal = ground_hit.map(|(_, normal)| normal).unwrap_or(Vec3::Y);
 
-        // Slope limit blocks wish motion on steep walls.
+        // 坡度限制会挡掉陡墙面上的期望移动。
         let slope = angle_between(ground_normal, Vec3::Y);
         let climbable = !landed || slope <= self.max_slope;
 
-        // Vertical: jumping off the ground, else gravity pull.
+        // 竖直方向：从地面起跳，否则受重力下拽。
         let mut vertical_velocity = body.linear_velocity.y;
         if input.jump && landed {
             vertical_velocity = self.jump_speed;
@@ -218,17 +214,16 @@ impl CharacterState {
             vertical_velocity = 0.0;
         }
 
-        // Compose and commit velocities; the world integrates on step().
+        // 组装并提交速度；由世界在 step() 中积分。
         let wish_velocity = if climbable {
             horizontal * (1.0 / dt)
         } else {
             Vec3::ZERO
         };
         if let Some(body) = world.body_mut(self.body) {
-            // Restore the vertical position from the probe so stair edges
-            // and slopes glue the feet onto the surface instead of
-            // hovering: the probe starts `radius * 0.5` above the capsule
-            // bottom, so `pad - hit.distance` is the snap onto the floor.
+            // 用探测结果恢复竖直位置，使台阶边缘与斜坡把脚贴到表面上而不是悬空：
+            // 探测起点位于胶囊底部上方 `radius * 0.5` 处，因此 `pad - hit.distance`
+            // 就是吸附到地面所需的量。
             if let Some((distance, _)) = ground_hit
                 && landed
             {
@@ -241,8 +236,7 @@ impl CharacterState {
                 clamp_finite(vertical_velocity),
                 clamp_finite(wish_velocity.z),
             );
-            // A controller frame re-drives its capsule, so physics does
-            // not sleep the body out from under gameplay.
+            // 控制器每帧都会重新驱动其胶囊，物理层不会在游戏逻辑脚下把刚体休眠。
             body.sleep.wake();
         }
 
@@ -260,13 +254,13 @@ impl CharacterState {
         }
     }
 
-    /// Capsule shape of the controller's body; forwards to world lookups.
+    /// 控制器刚体的胶囊形状；转由世界查询。
     #[must_use]
     pub fn capsule_shape(&self) -> ColliderShape {
         ColliderShape::capsule(self.radius, self.half_height)
     }
 
-    /// Resets controller bookkeeping after teleports.
+    /// 瞬移之后重置控制器记账。
     #[inline]
     pub fn respawn(&mut self, transform: Transform, world: &mut PhysicsWorld) {
         self.ground = GroundContact::airborne();
@@ -278,17 +272,17 @@ impl CharacterState {
     }
 }
 
-/// Result bundle of one `move_and_slide` frame.
+/// 一帧 `move_and_slide` 的结果集合。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct CharacterStepResult {
-    /// Horizontal displacement this frame.
+    /// 本帧的水平位移。
     pub moved: Vec3,
-    /// Grounded status after the frame.
+    /// 这一帧之后的着地状态。
     pub landed: bool,
-    /// Landing edge this frame.
+    /// 本帧是否出现落地沿变。
     pub just_landed: bool,
-    /// Slope of the current ground, radians.
+    /// 当前地面的坡度，弧度。
     pub grounded_slope: f32,
 }
 
@@ -305,7 +299,7 @@ impl CharacterStepResult {
     }
 }
 
-/// Quaternion-free angle between two unit-ish vectors.
+/// 两个近似单位向量之间的夹角，不使用四元数。
 #[inline]
 #[must_use]
 fn angle_between(from: Vec3, to: Vec3) -> f32 {
@@ -319,7 +313,7 @@ fn angle_between(from: Vec3, to: Vec3) -> f32 {
     scenekit_math::float::acos(cos.clamp(-1.0, 1.0))
 }
 
-/// Component clamp that rejects non-finite inputs outright.
+/// 逐分量钳制，非有限输入直接归零。
 #[inline]
 #[must_use]
 fn clamp_finite(component: f32) -> f32 {

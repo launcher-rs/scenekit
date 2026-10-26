@@ -1,11 +1,9 @@
-//! Sky background material descriptor (scenekit v1.8.0).
+//! 天空背景材质描述符（scenekit v1.8.0）。
 //!
-//! A [`SkyMaterial`] packs the gradient plus sun state the renderer's
-//! `sky_dome` WGSL pipeline consumes: procedural atmosphere evaluation
-//! (`FEATURE_ATMOSPHERE`) or a grounded gradient fallback, with an optional
-//! sun glare disk. Sun light data originates in `scenekit-light::SunLight` /
-//! `scenekit_sky::SunPosition`; the material stays light-free and carries
-//! only the visual pieces.
+//! [`SkyMaterial`] 打包了渲染器 `sky_dome` WGSL 管线所消费的渐变加太阳状态：
+//! 程序化大气求值（`FEATURE_ATMOSPHERE`）或带地面的渐变回退，并带有可选的
+//! 太阳耀斑圆盘。太阳光数据源自 `scenekit-light::SunLight` /
+//! `scenekit_sky::SunPosition`；该材质保持不含光照，只承载视觉部分。
 
 use scenekit_core::Color;
 use scenekit_math::Vec3;
@@ -13,39 +11,38 @@ use scenekit_math::Vec3;
 use crate::traits::double_sided_bit;
 use crate::{FEATURE_ATMOSPHERE, Material, PipelineAlphaMode, PipelineKey, ShaderKind};
 
-/// Sky background material.
+/// 天空背景材质。
 ///
-/// The gradient bookends land at `horizon_color` for `y == 0`; above it the
-/// sky lerps to `top_color`, below it to `ground_color` (the grounded
-/// skybox convention from `scenekit_sky::GroundedSkybox`).
+/// 渐变的端点在 `y == 0` 处取 `horizon_color`；其上方天空向 `top_color` 插值，
+/// 下方则向 `ground_color` 插值（源自 `scenekit_sky::GroundedSkybox` 的
+/// 带地天空盒约定）。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SkyMaterial {
-    /// Zenith color.
+    /// 天顶颜色。
     pub top_color: Color,
-    /// Horizon color.
+    /// 地平线颜色。
     pub horizon_color: Color,
-    /// Below-horizon ground color.
+    /// 地平线以下的地面颜色。
     pub ground_color: Color,
-    /// Unit sun direction; drives the glare disk position.
+    /// 单位太阳方向；驱动耀斑圆盘的位置。
     pub sun_direction: Vec3,
-    /// Sun glare tint.
+    /// 太阳耀斑色调。
     pub sun_color: Color,
-    /// Glare halo strength `0..=1` (`0` disables the sun disk path).
+    /// 耀斑光晕强度 `0..=1`（`0` 禁用太阳圆盘路径）。
     pub glare_strength: f32,
-    /// Normalized `y` where the grounded fade starts (usually negative).
+    /// 带地淡出开始的归一化 `y`（通常为负）。
     pub fade_start: f32,
-    /// Grounded fade width in normalized units.
+    /// 带地淡出的宽度（归一化单位）。
     pub fade_range: f32,
-    /// Whether the procedural atmosphere path runs (vs. flat gradient).
+    /// 是否运行程序化大气路径（而非平面渐变）。
     pub atmosphere: bool,
-    /// Whether the dome renders back faces (sky spheres are usually
-    /// viewed from inside).
+    /// 穹顶是否渲染背面（天空球通常从内部观看）。
     pub double_sided: bool,
 }
 
 impl SkyMaterial {
-    /// A palatable default sky with the atmosphere path on.
+    /// 一个宜人的默认天空，大气路径开启。
     #[inline]
     #[must_use]
     pub fn clear_day() -> Self {
@@ -63,7 +60,7 @@ impl SkyMaterial {
         }
     }
 
-    /// Returns the sky with gradient bookends `(top, horizon, ground)`.
+    /// 返回带渐变端点 `(top, horizon, ground)` 的天空。
     #[inline]
     #[must_use]
     pub const fn with_gradient(
@@ -78,8 +75,8 @@ impl SkyMaterial {
         self
     }
 
-    /// Returns the sky with sun glare parameters `(direction, color,
-    /// strength)`.
+    /// 返回带太阳耀斑参数 `(direction, color,
+    /// strength)` 的天空。
     #[inline]
     #[must_use]
     pub const fn with_sun(
@@ -94,7 +91,7 @@ impl SkyMaterial {
         self
     }
 
-    /// Returns the sky with a custom grounded fade band.
+    /// 返回带自定义带地淡出带的天空。
     #[inline]
     #[must_use]
     pub const fn with_fade(mut self, fade_start: f32, fade_range: f32) -> Self {
@@ -103,7 +100,7 @@ impl SkyMaterial {
         self
     }
 
-    /// Returns the sky toggling the procedural atmosphere path.
+    /// 返回切换程序化大气路径的天空。
     #[inline]
     #[must_use]
     pub const fn with_atmosphere(mut self, atmosphere: bool) -> Self {
@@ -111,7 +108,7 @@ impl SkyMaterial {
         self
     }
 
-    /// Returns the sky with explicit back-face culling.
+    /// 返回显式设置背面剔除的天空。
     #[inline]
     #[must_use]
     pub const fn with_double_sided(mut self, double_sided: bool) -> Self {

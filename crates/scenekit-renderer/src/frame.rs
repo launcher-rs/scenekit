@@ -2,99 +2,99 @@ use scenekit_math::{Mat4, Vec2, Vec3};
 
 use crate::RenderTargetMode;
 
-/// Per-frame camera and target data uploaded before render passes.
+/// 在渲染通道之前上传的每帧相机与目标数据。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FrameContext {
-    /// Monotonic frame index.
+    /// 单调递增的帧索引。
     pub frame_index: u64,
-    /// Render target resolution in pixels.
+    /// 以像素为单位的渲染目标分辨率。
     pub resolution: Vec2,
-    /// Camera view matrix.
+    /// 相机视图矩阵。
     pub view: Mat4,
-    /// Camera projection matrix.
+    /// 相机投影矩阵。
     pub projection: Mat4,
-    /// Projection multiplied by view.
+    /// 投影矩阵乘以视图矩阵。
     pub view_projection: Mat4,
-    /// Camera position in world space.
+    /// 世界空间中的相机位置。
     pub camera_position: Vec3,
-    /// Seconds since the renderer was created.
+    /// 自渲染器创建以来经过的秒数。
     pub elapsed: f32,
 }
 
-/// CPU-side counters reported after a rendered frame.
+/// 渲染一帧后上报的 CPU 端计数器。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FrameStats {
-    /// Monotonic frame index.
+    /// 单调递增的帧索引。
     pub frame_index: u64,
-    /// Number of mesh nodes seen during traversal.
+    /// 遍历时遇到的网格节点数量。
     pub scene_meshes: u32,
-    /// Number of mesh nodes submitted after culling.
+    /// 剔除后提交的网格节点数量。
     pub visible_meshes: u32,
-    /// Number of mesh nodes rejected by frustum culling.
+    /// 被视锥剔除拒绝的网格节点数量。
     pub culled_meshes: u32,
-    /// Opaque draw submissions.
+    /// 不透明绘制提交。
     pub opaque_draws: u32,
-    /// Transparent draw submissions.
+    /// 透明绘制提交。
     pub transparent_draws: u32,
-    /// Registered lights available to the frame.
+    /// 本帧可用的已注册光源。
     pub lights: u32,
-    /// Particle instances encoded for this frame (feature `particles`).
+    /// 本帧编码的粒子实例数（feature `particles`）。
     pub particle_instances: u32,
-    /// Render target backing used for this frame.
+    /// 本帧使用的渲染目标后备资源。
     pub target_mode: Option<RenderTargetMode>,
-    /// Environment nodes (terrain/sky/water) seen during traversal
-    /// (scenekit v1.8.0).
+    /// 遍历时遇到的环境节点（terrain/sky/water）
+    ///（scenekit v1.8.0）。
     pub scene_environments: u32,
-    /// Environment nodes submitted after culling (scenekit v1.8.0).
+    /// 剔除后提交的环境节点（scenekit v1.8.0）。
     pub visible_environments: u32,
 }
 
-/// Renderer-wide resource and frame diagnostics.
+/// 渲染器整体的资源与帧诊断信息。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct RendererDiagnostics {
-    /// Monotonic frame index that will be used by the next render call.
+    /// 下一次渲染调用将使用的单调帧索引。
     pub frame_index: u64,
-    /// Registered mesh count.
+    /// 已注册网格数量。
     pub meshes: u32,
-    /// Registered material count.
+    /// 已注册材质数量。
     pub materials: u32,
-    /// Registered texture count.
+    /// 已注册纹理数量。
     pub textures: u32,
-    /// Registered light count.
+    /// 已注册光源数量。
     pub lights: u32,
-    /// Registered render target count.
+    /// 已注册渲染目标数量。
     pub render_targets: u32,
-    /// Approximate GPU texture bytes owned by renderer uploads.
+    /// 渲染器上传所占的大致 GPU 纹理字节数。
     pub texture_memory_bytes: u64,
-    /// Approximate GPU vertex and index buffer bytes.
+    /// 大致 GPU 顶点与索引缓冲区字节数。
     pub geometry_memory_bytes: u64,
-    /// Approximate uniform-buffer bytes allocated for draw resources.
+    /// 为绘制资源分配的大致 uniform 缓冲区字节数。
     pub uniform_memory_bytes: u64,
-    /// Cached render pipeline count.
+    /// 已缓存渲染管线数量。
     pub pipeline_cache_entries: u32,
-    /// Shadow atlas layers available to the renderer.
+    /// 渲染器可用的阴影图集层数。
     pub shadow_slots: u32,
 }
 
-/// Snapshot of renderer-owned resource memory.
+/// 渲染器所占资源内存的快照。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ResourceStats {
-    /// Approximate mesh buffer bytes.
+    /// 大致网格缓冲区字节数。
     pub geometry_bytes: u64,
-    /// Approximate texture and render-target bytes.
+    /// 大致纹理与渲染目标字节数。
     pub texture_bytes: u64,
-    /// Approximate uniform-buffer bytes.
+    /// 大致 uniform 缓冲区字节数。
     pub uniform_bytes: u64,
 }
 
-/// Pipeline cache counters.
+/// 管线缓存计数器。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PipelineCacheStats {
-    /// Number of cached render pipelines.
+    /// 已缓存渲染管线数量。
     pub entries: u32,
 }

@@ -1,26 +1,23 @@
-//! XR pose and hand-skeleton gizmo helpers.
+//! XR 位姿与手部骨架 gizmo 辅助工具。
 //!
-//! XR hardware state reaches host applications as plain `Vec3`/quaternion
-//! poses; scenekit-helpers draws them without a scenekit-xr dependency (the
-//! wasm inspector and the facade own the runtime vocabulary). These
-//! helpers project any tracked pose source into debug lines: an oriented
-//! axis triad for controllers and head rigs, and a skeleton link pass for
-//! 26-slot hand frames.
+//! XR 硬件状态以普通的 `Vec3`/四元数位姿到达宿主应用；scenekit-helpers
+//! 无需依赖 scenekit-xr 即可绘制它们（wasm inspector 和门面 crate 各自持有
+//! 运行时词汇）。这些辅助工具把任意被跟踪的位姿源投影为调试线：为控制器和
+//! 头部 rig 绘制带朝向的坐标轴三脚架，并为 26 槽位的手帧绘制骨架连线。
 
 use scenekit_core::Color;
 use scenekit_math::{Quat, Vec3};
 
 use crate::{EPSILON, LineGeometry};
 
-/// Number of hand joints the XR hand profile exposes.
+/// XR 手部配置暴露的手部关节数量。
 ///
-/// Matches scenekit-xr's `XR_HAND_JOINT_COUNT`: slot `0` is the wrist, digit
-/// chains occupy four slots each (thumb `1..=4`, index `5..=8`, middle
-/// `9..=12`, ring `13..=16`, pinky `17..=20`), and slots `21..25` hold
-/// wrist carpals without digit links.
+/// 对应 scenekit-xr 的 `XR_HAND_JOINT_COUNT`：槽位 `0` 是手腕，每根手指链
+/// 占四个槽位（拇指 `1..=4`、食指 `5..=8`、中指 `9..=12`、无名指 `13..=16`、
+/// 小指 `17..=20`），槽位 `21..25` 存放腕掌骨而无手指链。
 pub const HAND_JOINT_COUNT: usize = 26;
 
-/// Skeleton links between hand-joint slots.
+/// 手部关节槽位之间的骨架连线。
 pub const HAND_LINKS: &[(usize, usize)] = &[
     (0, 1),
     (1, 2),
@@ -44,23 +41,23 @@ pub const HAND_LINKS: &[(usize, usize)] = &[
     (19, 20),
 ];
 
-/// Oriented axis triad at one tracked rigid pose (controllers, head rigs).
+/// 一个被跟踪刚体位姿（控制器、头部 rig）处的带朝向坐标轴三脚架。
 ///
-/// Draws local +X/+Y/+Z sticks rotated by the pose orientation plus a
-/// white forward stick along `-Z`, the XR convention.
+/// 绘制按位姿朝向旋转的局部 +X/+Y/+Z 轴杆，加上一根沿 `-Z` 的白色前向轴杆，
+/// 即 XR 约定。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PoseAxesHelper {
-    /// World-space origin of the triad.
+    /// 三脚架的世界空间原点。
     pub position: Vec3,
-    /// Orientation of the tracked pose.
+    /// 被跟踪位姿的朝向。
     pub orientation: Quat,
-    /// Length of each axis stick.
+    /// 每根轴杆的长度。
     pub size: f32,
 }
 
 impl PoseAxesHelper {
-    /// Creates an oriented triad helper.
+    /// 创建一个带朝向的三脚架辅助工具。
     #[inline]
     pub const fn new(position: Vec3, orientation: Quat, size: f32) -> Self {
         Self {
@@ -70,7 +67,7 @@ impl PoseAxesHelper {
         }
     }
 
-    /// Generates line-list geometry.
+    /// 生成线列表几何体。
     pub fn to_geometry(&self) -> LineGeometry {
         let size = self.size.abs().max(EPSILON);
         let mut geometry = LineGeometry::new();
@@ -93,18 +90,18 @@ impl Default for PoseAxesHelper {
     }
 }
 
-/// Hand skeleton line gizmo for one tracked 26-slot hand frame.
+/// 一个被跟踪的 26 槽位手帧的手部骨架线 gizmo。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct HandSkeletonHelper {
-    /// World-space joint positions in XR hand slot order.
+    /// 按 XR 手部槽位顺序排列的世界空间关节位置。
     pub joint_positions: [Vec3; HAND_JOINT_COUNT],
-    /// Link color.
+    /// 连线颜色。
     pub color: Color,
 }
 
 impl HandSkeletonHelper {
-    /// Creates a hand skeleton helper with the default link color.
+    /// 以默认连线颜色创建一个手部骨架辅助工具。
     #[inline]
     pub const fn new(joint_positions: [Vec3; HAND_JOINT_COUNT]) -> Self {
         Self {
@@ -113,14 +110,14 @@ impl HandSkeletonHelper {
         }
     }
 
-    /// Sets a custom link color.
+    /// 设置自定义连线颜色。
     #[inline]
     pub const fn with_color(mut self, color: Color) -> Self {
         self.color = color;
         self
     }
 
-    /// Generates line-list geometry along [`HAND_LINKS`].
+    /// 沿 [`HAND_LINKS`] 生成线列表几何体。
     pub fn to_geometry(&self) -> LineGeometry {
         let mut geometry = LineGeometry::new();
         for &(from, to) in HAND_LINKS {

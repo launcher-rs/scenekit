@@ -1,16 +1,14 @@
-//! Node-material pipeline and uniform support (scenekit v1.6.0), behind the
-//! `nodes` feature.
+//! 节点材质的管线与 uniform 支持（scenekit v1.6.0），位于 `nodes` feature 之后。
 //!
-//! Node materials compile from WGSL produced by `scenekit-nodes` and reuse the
-//! built-in bind-group layout tuple (frame, object, material, lights) plus
-//! the shared [`crate::gpu_scene::PackedVertex`] buffer layout. Per-draw CPU state lands in the
-//! same material uniform buffer used by built-in shaders, tagged with shader
-//! kind `7.0` so preview fallbacks can detect node artifacts.
+//! 节点材质由 `scenekit-nodes` 生成的 WGSL 编译而来，并复用内置的绑定组布局元组
+//!（frame、object、material、lights）以及共享的 [`crate::gpu_scene::PackedVertex`]
+//! 缓冲区布局。每次绘制的 CPU 状态写入内置着色器所用的同一个材质 uniform 缓冲区，
+//! 并打上着色器类型 `7.0` 标记，以便预览回退能够识别节点产物。
 
 use crate::MaterialUniform;
 use crate::gpu_scene::NodeMaterialSlot;
 
-/// Packs one node draw's material uniform.
+/// 打包一次节点绘制的材质 uniform。
 pub(crate) fn node_material_uniform(slot: &NodeMaterialSlot) -> MaterialUniform {
     let alpha_cutoff = if slot.alpha_cutoff >= 0.0 {
         Some(slot.alpha_cutoff)
@@ -28,12 +26,11 @@ pub(crate) fn node_material_uniform(slot: &NodeMaterialSlot) -> MaterialUniform 
     )
 }
 
-/// Builds the render pipeline for one generated WGSL node module.
+/// 为一个生成的 WGSL 节点模块构建渲染管线。
 ///
-/// Mirrors the built-in draw pipeline: depth32/less-equal depth, alpha
-/// blending, shared vertex layout, and the frame/object/material/light
-/// bind-group layouts. Draw-time double-sided state selects culling through
-/// the encoded feature bits inside the WGSL module's behavior.
+/// 仿照内置绘制管线：depth32/less-equal 深度、alpha 混合、共享顶点布局，
+/// 以及 frame/object/material/light 绑定组布局。绘制时的双面状态通过
+/// WGSL 模块行为内编码的 feature 位来选择剔除。
 pub(crate) fn create_node_pipeline(
     device: &wgpu::Device,
     uniforms: &crate::renderer::UniformResources,

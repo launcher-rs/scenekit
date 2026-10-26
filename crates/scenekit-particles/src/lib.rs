@@ -1,15 +1,14 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
-//! CPU-side particle systems for scenekit.
+//! scenekit 的 CPU 端粒子系统。
 //!
-//! This crate is the `v1.7.0` particle layer: emitters, keyframed curves,
-//! stateless modifier modules, a deterministic CPU simulator, flipbook
-//! atlas support, and the reusable render batch the renderer uploads per
-//! frame. It contains **no GPU code** — drawing is `scenekit-renderer`'s
-//! job behind its `particles` feature (batched upload by default, an
-//! optional compute simulation, and a documented WebGL/CPU fallback).
+//! 本 crate 是 `v1.7.0` 的粒子层：发射器、关键帧曲线、无状态修改器模块、
+//! 确定性 CPU 模拟器、翻页图集支持，以及渲染器每帧上传的可复用渲染批次。
+//! 它**不含任何 GPU 代码** —— 绘制是 `scenekit-renderer` 在其 `particles`
+//! feature 背后的职责（默认按批次上传、可选的计算模拟，以及有文档说明的
+//! WebGL/CPU 回退路径）。
 //!
-//! # Quick start
+//! # 快速开始
 //!
 //! ```rust
 //! use scenekit_particles::{
@@ -32,21 +31,20 @@
 //! assert!(!batch.is_empty());
 //! ```
 //!
-//! # Feature flags
+//! # 特性开关
 //!
 //! | Feature | Effect |
 //! |---------|--------|
-//! | `std` (default) | Enables the std allocator path shared workspace-wide |
-//! | `serde` | Serializes the emitter description and batch data |
+//! | `std` (default) | 启用全工作区共享的 std 分配器路径 |
+//! | `serde` | 序列化发射器描述与批次数据 |
 //!
-//! # Renderer integration
+//! # 渲染器集成
 //!
-//! The CPU simulator emits [`ParticleRenderBatch`]es of world-space
-//! quads. `scenekit-renderer` (behind the `particles` feature) registers a
-//! system by id, batches instanced-billboard draws in one call per system,
-//! and — on devices with compute — can run the same emitter through a GPU
-//! `ParticleSimMode::GpuCompute` path. See
-//! docs/api/scenekit-particles.md for the full guide.
+//! CPU 模拟器产出由世界空间四边形组成的 [`ParticleRenderBatch`]。
+//! `scenekit-renderer`（在 `particles` feature 背后）按 id 注册系统，
+//! 每个系统一次调用即可批量实例化公告板绘制，并且 —— 在支持计算的
+//! 设备上 —— 能通过 GPU 的 `ParticleSimMode::GpuCompute` 路径运行同一发射器。
+//! 完整指南见 docs/api/scenekit-particles.md。
 
 extern crate alloc;
 

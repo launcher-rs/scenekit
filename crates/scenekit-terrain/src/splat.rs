@@ -1,33 +1,33 @@
-//! Splat layers and normalized weight maps for terrain material blending.
+//! 地形材质混合所用的权重贴片图层与归一化权重图。
 //!
-//! A [`SplatMap`] stores a weight channel per lattice cell; the four
-//! channels correspond to the four terrain material layers. Shader-side the
-//! weights arrive as one RGBA splat texture; CPU-side they can also ride
-//! vertex colors through `TerrainGrid::chunk_geometry_with_splat`.
+//! [`SplatMap`] 为每个格点单元存一条权重通道；四条通道对应四个地形
+//! 材质图层。着色器侧权重以一张 RGBA 权重贴片纹理的形式到达；CPU 侧
+//! 也可以通过 `TerrainGrid::chunk_geometry_with_splat`，把权重搭在
+//! 顶点颜色通道上。
 
 use alloc::vec::Vec;
 
 use scenekit_core::Color;
 
-/// RGB splat channel count and the matching RGBA texture channels.
+/// 权重贴片的 RGB 通道数，以及与之对应的 RGBA 纹理通道。
 pub const SPLAT_LAYER_COUNT: usize = 4;
 
-/// One terrain material layer descriptor: its texture surface look plus the
-/// tiling used when the renderer repeats it across the map.
+/// 单个地形材质图层描述符：纹理表面外观，以及渲染器把它在整张地图上
+/// 重复铺设时所用的平铺量。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SplatLayer {
-    /// Layer albedo (also the fallback when no texture is bound).
+    /// 图层反照率（未绑定纹理时也作为回退值）。
     pub albedo: Color,
-    /// Surface roughness, clamped into `0.05..=1.0`.
+    /// 表面粗糙度，钳制到 `0.05..=1.0`。
     pub roughness: f32,
-    /// Texture repeats across the whole map; `1.0` tiles once per grid cell
-    /// of the splat layout, `0.0` means no repeat.
+    /// 纹理在整张地图上的重复次数；`1.0` 表示权重贴片布局的每个格点
+    /// 平铺一次，`0.0` 表示不重复。
     pub tiling: f32,
 }
 
 impl SplatLayer {
-    /// Creates a layer with clamped roughness and a non-negative tiling.
+    /// 创建图层，粗糙度已钳制且平铺量非负。
     #[inline]
     pub fn new(albedo: Color, roughness: f32, tiling: f32) -> Self {
         Self {
@@ -37,7 +37,7 @@ impl SplatLayer {
         }
     }
 
-    /// A mid-grass green ground layer.
+    /// 中等草绿色的地面图层。
     #[inline]
     #[must_use]
     pub const fn default_grass() -> Self {
@@ -48,7 +48,7 @@ impl SplatLayer {
         }
     }
 
-    /// Gray-blue rock layer.
+    /// 灰蓝色岩石图层。
     #[inline]
     #[must_use]
     pub const fn default_rock() -> Self {
@@ -59,7 +59,7 @@ impl SplatLayer {
         }
     }
 
-    /// Brown soil layer.
+    /// 棕色土壤图层。
     #[inline]
     #[must_use]
     pub const fn default_dirt() -> Self {
@@ -70,7 +70,7 @@ impl SplatLayer {
         }
     }
 
-    /// Pale sand layer.
+    /// 浅白沙地图层。
     #[inline]
     #[must_use]
     pub const fn default_sand() -> Self {
@@ -81,7 +81,7 @@ impl SplatLayer {
         }
     }
 
-    /// The four common environment layers in splat channel order.
+    /// 按权重贴片通道顺序排列的四个常用环境图层。
     #[must_use]
     pub fn defaults() -> [Self; SPLAT_LAYER_COUNT] {
         [
@@ -93,23 +93,23 @@ impl SplatLayer {
     }
 }
 
-/// Normalized 4-layer weight map over a rectangular lattice.
+/// 矩形格点上的归一化 4 图层权重图。
 ///
-/// Cells are row-major like [`crate::Heightmap`]; unnormalized inputs are
-/// renormalized in-place by [`SplatMap::normalize_in_place`].
+/// 单元排布与 [`crate::Heightmap`] 一样是行主序；未归一化的输入会由
+/// [`SplatMap::normalize_in_place`] 就地重新归一化。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SplatMap {
-    /// Weight map width in cells.
+    /// 权重图宽度（单元数）。
     pub width: u32,
-    /// Weight map depth in cells.
+    /// 权重图深度（单元数）。
     pub depth: u32,
-    /// `[w0, w1, w2, w3]` channels per cell, row-major.
+    /// 每个单元一条 `[w0, w1, w2, w3]` 通道，行主序。
     pub weights: Vec<[f32; SPLAT_LAYER_COUNT]>,
 }
 
 impl SplatMap {
-    /// Builds a splat map; every weight is clamped into `[0, 1]`.
+    /// 构建权重贴图；每个权重都钳制到 `[0, 1]`。
     #[must_use]
     pub fn from_fn(
         width: u32,
@@ -134,16 +134,16 @@ impl SplatMap {
         }
     }
 
-    /// A splat exclusively weighted onto layer 0 (grass-only mapping).
+    /// 权重全部落在图层 0 的权重贴片（仅草地的分布）。
     #[must_use]
     pub fn default_flat(width: u32, depth: u32) -> Self {
         Self::from_fn(width, depth, |_, _| [1.0, 0.0, 0.0, 0.0])
     }
 
-    /// Rescales every cell so its four weights sum to one.
+    /// 重新缩放每个单元，使其四个权重之和为 1。
     ///
-    /// Zero cells fall back to layer 0 weighted at 1.0 so the shader never
-    /// receives an undefined blend.
+    /// 全零单元回退为图层 0 权重 1.0，因此着色器不会收到未定义的
+    /// 混合结果。
     pub fn normalize_in_place(&mut self) {
         for channels in &mut self.weights {
             let total: f32 = channels.iter().sum();
@@ -157,8 +157,8 @@ impl SplatMap {
         }
     }
 
-    /// Bilinear splat sample at world-independent texture coordinates
-    /// normalized into the map rect; off-map inputs clamp to the edge.
+    /// 在与世界无关、归一化到地图矩形内的纹理坐标上对权重贴片做
+    /// 双线性采样；超出地图范围的输入钳制到边缘。
     #[must_use]
     pub fn sample(&self, u: f32, v: f32) -> [f32; SPLAT_LAYER_COUNT] {
         if self.width == 0 || self.depth == 0 {

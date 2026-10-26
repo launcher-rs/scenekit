@@ -1,33 +1,31 @@
-//! Stereo/XR camera support for scenekit (v1.9).
+//! scenekit 的立体/XR 相机支持（v1.9）。
 //!
-//! WebXR and most OpenXR runtimes describe eye views with an *asymmetric*
-//! four-angle frustum rather than a symmetric vertical FOV plus aspect
-//! ratio. [`XrEyeProjection`] stores that raw per-eye frustum and builds
-//! the matching projection with the same right-handed, WebGPU depth
-//! conventions as [`Mat4::perspective`]. [`XrCameraRig`] couples a tracked
-//! head transform with the per-eye frustum and eye separation to emit
-//! left/right view-projections for stereo render targets.
+//! WebXR 和大多数 OpenXR 运行时用一个*非对称*的四角视锥来描述眼视图，
+//! 而非对称的垂直 FOV 加宽高比。[`XrEyeProjection`] 存储那份原始的单眼
+//! 视锥，并以与 [`Mat4::perspective`] 相同的右手系、WebGPU 深度约定构建
+//! 匹配的投影矩阵。[`XrCameraRig`] 将一个跟踪的头部变换与单眼视锥和眼距
+//! 耦合，为立体渲染目标输出左/右视图-投影矩阵。
 
 use core::f32::consts::{FRAC_PI_2, FRAC_PI_3};
 use scenekit_math::float::{atan2, tan};
 use scenekit_math::{Mat4, Transform, Vec3};
 
-/// Per-eye tangent-angle frustum in radians, as reported by XR runtimes.
+/// 单眼切线角视锥（弧度），如 XR 运行时所报告。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrFov {
-    /// Angle from the view-center ray to the left edge.
+    /// 从视中心射线到左边缘的角度。
     pub angle_left: f32,
-    /// Angle from the view-center ray to the right edge.
+    /// 从视中心射线到右边缘的角度。
     pub angle_right: f32,
-    /// Angle from the view-center ray to the up edge.
+    /// 从视中心射线到上边缘的角度。
     pub angle_up: f32,
-    /// Angle from the view-center ray to the down edge.
+    /// 从视中心射线到下边缘的角度。
     pub angle_down: f32,
 }
 
 impl XrFov {
-    /// Builds a symmetric frustum from a vertical FOV in radians and aspect.
+    /// 由垂直 FOV（弧度）和宽高比构建对称视锥。
     #[inline]
     #[must_use]
     pub fn symmetric(fov_y_rad: f32, aspect: f32) -> Self {
@@ -41,7 +39,7 @@ impl XrFov {
         }
     }
 
-    /// Horizontal FOV coverage in radians, always positive.
+    /// 水平 FOV 覆盖范围（弧度），始终为正。
     #[inline]
     #[must_use]
     pub const fn fov_x(&self) -> f32 {
@@ -49,7 +47,7 @@ impl XrFov {
         if span <= 0.0 { 0.0 } else { span }
     }
 
-    /// Vertical FOV coverage in radians, always positive.
+    /// 垂直 FOV 覆盖范围（弧度），始终为正。
     #[inline]
     #[must_use]
     pub const fn fov_y(&self) -> f32 {
@@ -57,7 +55,7 @@ impl XrFov {
         if span <= 0.0 { 0.0 } else { span }
     }
 
-    /// Horizontal/vertical tan ratio usable as a symmetric aspect.
+    /// 可用作对称宽高比的水平/垂直正切比。
     #[inline]
     #[must_use]
     pub fn aspect(&self) -> f32 {
@@ -69,7 +67,7 @@ impl XrFov {
         }
     }
 
-    /// Interpolates toward `rhs` by `t` (`0.0` = self, `1.0` = rhs).
+    /// 按 `t` 向 `rhs` 插值（`0.0` = 自身，`1.0` = rhs）。
     #[inline]
     #[must_use]
     pub fn lerp(self, rhs: Self, t: f32) -> Self {
@@ -95,20 +93,20 @@ impl Default for XrFov {
     }
 }
 
-/// Near/far planes plus the per-eye tangent frustum.
+/// 近平面/远平面加上单眼切线视锥。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrEyeProjection {
-    /// Tangent frustum of the eye.
+    /// 眼的切线视锥。
     pub fov: XrFov,
-    /// Near plane distance; must be `> 0`.
+    /// 近平面距离；必须 `> 0`。
     pub near: f32,
-    /// Far plane distance; must be `> near`.
+    /// 远平面距离；必须 `> near`。
     pub far: f32,
 }
 
 impl XrEyeProjection {
-    /// Creates a projection with a symmetric `fov` and explicit planes.
+    /// 以对称 `fov` 和显式平面创建投影。
     #[inline]
     #[must_use]
     pub fn symmetric(fov_y_rad: f32, aspect: f32, near: f32, far: f32) -> Self {
@@ -119,10 +117,10 @@ impl XrEyeProjection {
         }
     }
 
-    /// Builds the off-center perspective matrix with WebGPU depth mapping.
+    /// 使用 WebGPU 深度映射构建偏心透视矩阵。
     ///
-    /// Degenerate planes fall back to [`Mat4::IDENTITY`], matching the
-    /// house behaviour of [`Mat4::perspective`].
+    /// 退化平面回退到 [`Mat4::IDENTITY`]，与 [`Mat4::perspective`]
+    /// 的家族行为一致。
     #[inline]
     #[must_use]
     pub fn projection_matrix(&self) -> Mat4 {
@@ -174,20 +172,20 @@ impl Default for XrEyeProjection {
     }
 }
 
-/// Head transform coupled with per-eye stereo projections and offsets.
+/// 头部变换与单眼立体投影及偏移的耦合。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct XrCameraRig {
-    /// Tracked head transform in tracking space.
+    /// 跟踪空间中的头部变换。
     pub head: Transform,
-    /// Per-eye projection planes.
+    /// 单眼投影平面。
     pub eye: XrEyeProjection,
-    /// Horizontal eye separation from the head axis; magnitude is the IPD.
+    /// 相对头部轴的水平眼距；其大小为瞳距。
     pub eye_separation: f32,
 }
 
 impl XrCameraRig {
-    /// Creates a rig with default headset values.
+    /// 以默认头显值创建一个 rig。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
@@ -198,7 +196,7 @@ impl XrCameraRig {
         }
     }
 
-    /// Returns the rig with a new head transform.
+    /// 返回带新头部变换的 rig。
     #[inline]
     #[must_use]
     pub const fn with_head(mut self, head: Transform) -> Self {
@@ -206,7 +204,7 @@ impl XrCameraRig {
         self
     }
 
-    /// Returns the rig with new per-eye projection planes.
+    /// 返回带新单眼投影平面的 rig。
     #[inline]
     #[must_use]
     pub const fn with_eye(mut self, eye: XrEyeProjection) -> Self {
@@ -214,7 +212,7 @@ impl XrCameraRig {
         self
     }
 
-    /// Returns the rig with a new eye separation (interpupillary distance).
+    /// 返回带新眼距（瞳距）的 rig。
     #[inline]
     #[must_use]
     pub const fn with_eye_separation(mut self, separation: f32) -> Self {
@@ -222,70 +220,70 @@ impl XrCameraRig {
         self
     }
 
-    /// World-space origin of the left eye.
+    /// 左眼的世界空间原点。
     #[inline]
     #[must_use]
     pub fn left_position(&self) -> Vec3 {
         self.eye_position(-1.0)
     }
 
-    /// World-space origin of the right eye.
+    /// 右眼的世界空间原点。
     #[inline]
     #[must_use]
     pub fn right_position(&self) -> Vec3 {
         self.eye_position(1.0)
     }
 
-    /// View matrix for the left eye.
+    /// 左眼的视图矩阵。
     #[inline]
     #[must_use]
     pub fn left_view(&self) -> Mat4 {
         self.eye_view(-1.0)
     }
 
-    /// View matrix for the right eye.
+    /// 右眼的视图矩阵。
     #[inline]
     #[must_use]
     pub fn right_view(&self) -> Mat4 {
         self.eye_view(1.0)
     }
 
-    /// Off-center projection for the left eye.
+    /// 左眼的偏心投影。
     #[inline]
     #[must_use]
     pub fn left_projection(&self) -> Mat4 {
         self.eye.projection_matrix()
     }
 
-    /// Off-center projection for the right eye.
+    /// 右眼的偏心投影。
     #[inline]
     #[must_use]
     pub fn right_projection(&self) -> Mat4 {
         self.eye.projection_matrix()
     }
 
-    /// Projection times view for the left eye.
+    /// 左眼的投影乘以视图。
     #[inline]
     #[must_use]
     pub fn left_view_projection(&self) -> Mat4 {
         self.left_projection() * self.left_view()
     }
 
-    /// Projection times view for the right eye.
+    /// 右眼的投影乘以视图。
     #[inline]
     #[must_use]
     pub fn right_view_projection(&self) -> Mat4 {
         self.right_projection() * self.right_view()
     }
 
-    /// Builds the symmetric-equivalent left-eye camera.
+    /// 构建对称等效的左眼相机。
     #[inline]
     #[must_use]
     pub fn left_camera(&self) -> crate::PerspectiveCamera {
         eye_camera(self.eye, self.left_position(), self.head)
     }
 
-    /// Builds the symmetric-equivalent right-eye camera.
+    /// 构建对称等效的右眼相机。
     #[inline]
     #[must_use]
     pub fn right_camera(&self) -> crate::PerspectiveCamera {
@@ -316,7 +314,7 @@ impl Default for XrCameraRig {
     }
 }
 
-/// Symmetric-equivalent camera for one eye, aimed along the head gaze.
+/// 单眼的对称等效相机，沿头部视线朝向。
 #[inline]
 #[must_use]
 fn eye_camera(eye: XrEyeProjection, origin: Vec3, head: Transform) -> crate::PerspectiveCamera {

@@ -1,10 +1,9 @@
-//! Portable `f32` intrinsics shared by scenekit crates.
+//! scenekit 各 crate 共享的可移植 `f32` 内部函数。
 //!
-//! Each function picks the best implementation for the target: the `libm`
-//! crate when the `libm` feature is on, the hardware/`std` intrinsic on
-//! hosted builds, and a small polynomial or Newton fallback otherwise.
-//! These shims exist so crates like `scenekit-particles` can keep pure CPU
-//! simulation paths that compile under `no_std`.
+//! 每个函数为目标挑选最佳实现：`libm` feature 开启时使用 `libm` crate，
+//! 有托管环境构建时使用硬件/`std` 内部函数，否则回退到一个小的多项式或
+//! 牛顿迭代。这些 shim 的存在是为了让 `scenekit-particles` 之类的 crate
+//! 保持能在 `no_std` 下编译的纯 CPU 模拟路径。
 
 #[cfg(all(not(feature = "libm"), not(feature = "std")))]
 use crate::EPSILON;
@@ -14,9 +13,8 @@ const PI: f32 = core::f32::consts::PI;
 #[cfg(all(not(feature = "libm"), not(feature = "std")))]
 const FRAC_PI_2: f32 = core::f32::consts::FRAC_PI_2;
 
-/// Positive square root; on fallback (`no_std`, no `libm`) targets
-/// non-positive inputs clamp to `0.0`, while `libm`/`std` targets keep the
-/// platform's `NaN` behavior for negative inputs.
+/// 正的平方根；在回退（`no_std`、无 `libm`）目标上，非正输入钳位为
+/// `0.0`，而 `libm`/`std` 目标对负输入保留平台的 `NaN` 行为。
 #[must_use]
 #[inline]
 pub fn sqrt(value: f32) -> f32 {
@@ -43,10 +41,10 @@ pub fn sqrt(value: f32) -> f32 {
     }
 }
 
-/// Exponential function `e^value`.
+/// 指数函数 `e^value`。
 ///
-/// Fallback targets honestly saturate: `value > 88` returns `INFINITY`,
-/// `value < -87` underflows to `0.0` (subnormal region).
+/// 回退目标会诚实地饱和：`value > 88` 返回 `INFINITY`，
+/// `value < -87` 下溢为 `0.0`（次正规区）。
 #[must_use]
 #[inline]
 pub fn exp(value: f32) -> f32 {
@@ -94,7 +92,7 @@ fn exp_fallback(value: f32) -> f32 {
     sum * f32::from_bits(exponent)
 }
 
-/// Sine of `value` (radians).
+/// `value` 的正弦（弧度）。
 #[must_use]
 #[inline]
 pub fn sin(value: f32) -> f32 {
@@ -115,7 +113,7 @@ pub fn sin(value: f32) -> f32 {
     }
 }
 
-/// Cosine of `value` (radians).
+/// `value` 的余弦（弧度）。
 #[must_use]
 #[inline]
 pub fn cos(value: f32) -> f32 {
@@ -144,8 +142,7 @@ pub fn cos(value: f32) -> f32 {
     }
 }
 
-/// Tangent of `value` (radians); returns signed infinity at vertical
-/// asymptotes.
+/// `value` 的正切（弧度）；在垂直渐近线处返回带符号的无穷大。
 #[must_use]
 #[inline]
 pub fn tan(value: f32) -> f32 {
@@ -172,7 +169,7 @@ pub fn tan(value: f32) -> f32 {
     }
 }
 
-/// Cube root; preserves the sign of `value` (odd root).
+/// 立方根；保留 `value` 的符号（奇次根）。
 #[must_use]
 #[inline]
 pub fn cbrt(value: f32) -> f32 {
@@ -209,8 +206,8 @@ pub fn cbrt(value: f32) -> f32 {
     }
 }
 
-/// Arccosine in radians; `value` is clamped to `[-1, 1]` on fallback
-/// targets (and raises an invalid-op on `NaN` inputs otherwise).
+/// 反余弦（弧度）；`value` 在回退目标上钳位到 `[-1, 1]`（否则对 `NaN`
+/// 输入触发无效运算）。
 #[must_use]
 #[inline]
 pub fn acos(value: f32) -> f32 {
@@ -228,7 +225,7 @@ pub fn acos(value: f32) -> f32 {
     }
 }
 
-/// Arcsine in radians; `value` is clamped to `[-1, 1]` on all targets.
+/// 反正弦（弧度）；`value` 在所有目标上都钳位到 `[-1, 1]`。
 #[must_use]
 #[inline]
 pub fn asin(value: f32) -> f32 {
@@ -247,7 +244,7 @@ pub fn asin(value: f32) -> f32 {
     }
 }
 
-/// Four-quadrant arctangent of `y / x` in radians.
+/// `y / x` 的四象限反正切（弧度）。
 #[must_use]
 #[inline]
 pub fn atan2(y: f32, x: f32) -> f32 {
@@ -320,11 +317,10 @@ fn atan_approx(value: f32) -> f32 {
     }
 }
 
-/// Largest integer less than or equal to `value`, returned as `f32`.
+/// 不大于 `value` 的最大整数，以 `f32` 返回。
 ///
-/// Pure arithmetic — identical on every target. `NaN` and infinities pass
-/// through unchanged, and magnitudes at or beyond `2^24` are already
-/// integer-valued in `f32`, so they also pass through untouched.
+/// 纯算术 —— 在每个目标上都一致。`NaN` 和无穷原样透传，而达到或超过
+/// `2^24` 的量在 `f32` 中本就是整数值，因此也原样透传。
 #[must_use]
 #[inline]
 pub fn floor(value: f32) -> f32 {
@@ -339,11 +335,10 @@ pub fn floor(value: f32) -> f32 {
     }
 }
 
-/// Smallest integer greater than or equal to `value`, returned as `f32`.
+/// 不小于 `value` 的最小整数，以 `f32` 返回。
 ///
-/// Pure arithmetic — identical on every target. `NaN` and infinities pass
-/// through unchanged, and magnitudes at or beyond `2^24` are already
-/// integer-valued in `f32`, so they also pass through untouched.
+/// 纯算术 —— 在每个目标上都一致。`NaN` 和无穷原样透传，而达到或超过
+/// `2^24` 的量在 `f32` 中本就是整数值，因此也原样透传。
 #[must_use]
 #[inline]
 pub fn ceil(value: f32) -> f32 {
@@ -358,8 +353,8 @@ pub fn ceil(value: f32) -> f32 {
     }
 }
 
-/// Nearest integer to `value`, halves away from zero (matching `std`),
-/// returned as `f32`. `NaN` and infinities pass through unchanged.
+/// 最接近 `value` 的整数，半值远离零（与 `std` 一致），以 `f32` 返回。
+/// `NaN` 和无穷原样透传。
 #[must_use]
 #[inline]
 pub fn round(value: f32) -> f32 {

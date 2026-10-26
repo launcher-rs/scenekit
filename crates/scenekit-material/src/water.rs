@@ -1,13 +1,11 @@
-//! Water surface material descriptor (scenekit v1.8.0).
+//! 水面材质描述符（scenekit v1.8.0）。
 //!
-//! A [`WaterMaterial`] carries the visual end of `scenekit-water`'s
-//! `WaterSurface`: deep/shallow tints, Schlick base
-//! reflectance, foam mask parameters, and the optional
-//! reflection/refraction render-target textures the renderer samples
-//! through its `water_surface` WGSL pipeline.
+//! [`WaterMaterial`] 承载 `scenekit-water` 的
+//! `WaterSurface` 的视觉端：深水/浅水色调、Schlick 基础反射率、泡沫遮罩
+//! 参数，以及渲染器通过其 `water_surface` WGSL 管线采样的可选
+//! 反射/折射渲染目标纹理。
 //!
-//! Water is always alpha-blended, so the pipeline key selects the
-//! `Blend` alpha mode.
+//! 水始终按 alpha 混合，因此管线 key 选取 `Blend` alpha 模式。
 
 use scenekit_core::{Color, TextureId};
 
@@ -17,32 +15,32 @@ use crate::{
     ShaderKind,
 };
 
-/// Water surface material.
+/// 水面材质。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaterMaterial {
-    /// Deep-water absorption tint.
+    /// 深水吸收色调。
     pub deep_color: Color,
-    /// Shallow-water tint mixed near grazing angles.
+    /// 在掠射角附近混合的浅水色调。
     pub shallow_color: Color,
-    /// Mirror target texture (registered render target id).
+    /// 镜面目标纹理（已注册的渲染目标 id）。
     pub reflection_texture: Option<TextureId>,
-    /// Refraction target texture (`None` falls back to pure tint math).
+    /// 折射目标纹理（`None` 回退到纯色调计算）。
     pub refraction_texture: Option<TextureId>,
-    /// Schlick base reflectance `F0` (water sits near `0.02`).
+    /// Schlick 基础反射率 `F0`（水接近 `0.02`）。
     pub base_reflectance: f32,
-    /// Reflection texture mix strength `0..=1`.
+    /// 反射纹理混合强度 `0..=1`。
     pub reflection_strength: f32,
-    /// Refraction distortion strength `0..=1`.
+    /// 折射扭曲强度 `0..=1`。
     pub refraction_strength: f32,
-    /// Foam coverage gate `0..=1`; `None` disables the foam path.
+    /// 泡沫覆盖门限 `0..=1`；`None` 禁用泡沫路径。
     pub foam_threshold: Option<f32>,
-    /// Foam edge sharpness multiplier.
+    /// 泡沫边缘锐度乘数。
     pub foam_sharpness: f32,
 }
 
 impl WaterMaterial {
-    /// The clear-pool default: half mirror, one-third distortion, foam off.
+    /// 清澈泳池的默认值：半镜面、三分之一扭曲，泡沫关闭。
     #[inline]
     #[must_use]
     pub fn clear() -> Self {
@@ -59,7 +57,7 @@ impl WaterMaterial {
         }
     }
 
-    /// Returns the water with a tint pair `(deep, shallow)`.
+    /// 返回带色调对 `(deep, shallow)` 的水。
     #[inline]
     #[must_use]
     pub const fn with_tint(mut self, deep_color: Color, shallow_color: Color) -> Self {
@@ -68,7 +66,7 @@ impl WaterMaterial {
         self
     }
 
-    /// Returns the water with a reflection target bound.
+    /// 返回绑定了反射目标的水。
     #[inline]
     #[must_use]
     pub const fn with_reflection(mut self, texture_id: TextureId) -> Self {
@@ -76,7 +74,7 @@ impl WaterMaterial {
         self
     }
 
-    /// Returns the water with a refraction target bound.
+    /// 返回绑定了折射目标的水。
     #[inline]
     #[must_use]
     pub const fn with_refraction(mut self, texture_id: TextureId) -> Self {
@@ -84,7 +82,7 @@ impl WaterMaterial {
         self
     }
 
-    /// Returns the water with fresnel and strength knobs.
+    /// 返回带菲涅尔和强度调节钮的水。
     #[inline]
     #[must_use]
     pub const fn with_fresnel(
@@ -99,7 +97,7 @@ impl WaterMaterial {
         self
     }
 
-    /// Returns the water with the foam path enabled `(threshold, sharpness)`.
+    /// 返回启用泡沫路径 `(threshold, sharpness)` 的水。
     #[inline]
     #[must_use]
     pub const fn with_foam(mut self, threshold: f32, sharpness: f32) -> Self {

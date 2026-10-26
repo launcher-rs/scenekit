@@ -1,28 +1,28 @@
-//! Ring-buffer chunk streaming around a moving camera position.
+//! 围绕移动的相机位置进行环形缓冲区块的流式加载。
 //!
-//! Loading and unloading terrain chunks without pops matters most for
-//! vehicles and editors; the streamed window is a deterministic function of
-//! the current position, so repeated ticks with no movement produce empty
-//! diffs and any DIRECTION change produces the same load order.
+//! 无突兀地加载和卸载地形区块，对载具和编辑器最为重要；
+//! 流式窗口是当前位置的确定性函数，因此位置不变时
+//! 重复帧推进产生空差异，而任何 DIRECTION 改变都
+//! 产生相同的加载顺序。
 
 use alloc::collections::BTreeSet;
 
-/// Chunk index pair used by streaming calculations.
+/// 流式加载计算使用的区块索引对。
 pub type ChunkCoord = (u32, u32);
 
-/// Which chunks should exist around a world position, expressed as loads and
-/// unloads for one tick.
+/// 某个世界位置周围应当存在哪些区块，以单次帧推进时的
+/// 加载与卸载来表示。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct StreamDiff {
-    /// Chunk coordinates that entered the radius this tick, sorted.
+    /// 本帧推进进入半径范围的区块坐标，已排序。
     pub load: Vec<ChunkCoord>,
-    /// Chunk coordinates that left the radius this tick, sorted.
+    /// 本帧推进离开半径范围的区块坐标，已排序。
     pub unload: Vec<ChunkCoord>,
 }
 
 impl StreamDiff {
-    /// Whether this tick needs any streaming work.
+    /// 本帧推进是否需要任何流式加载工作。
     #[inline]
     pub const fn is_empty(&self) -> bool {
         self.load.is_empty() && self.unload.is_empty()
@@ -31,23 +31,23 @@ impl StreamDiff {
 
 use alloc::vec::Vec;
 
-/// A deterministic ring-of-chunks streaming window.
+/// 确定性的环形区块流式加载窗口。
 ///
-/// The window holds every chunk whose AABB intersects the radius around the
-/// tracked world position. Calls to [`ChunkStreamer::poll`] return the exact
-/// difference between the requested and loaded sets, so implementations
-/// multiplex real geometry generation behind the request.
+/// 窗口持有每个 AABB 与所追踪世界位置半径相交的区块。对
+/// [`ChunkStreamer::poll`] 的调用返回请求集合与已加载集合之间的
+/// 确切差异，因此实现可以在请求背后对真实几何生成进行
+/// 多路复用。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ChunkStreamer {
-    /// Count of loaded chunks along each axis (`2 * half + 1^2` at most).
+    /// 每个轴上已加载区块的数量（最多为 `2 * half + 1^2`）。
     pub half_extent: u32,
     loaded: BTreeSet<ChunkCoord>,
 }
 
 impl ChunkStreamer {
-    /// Opens a streaming window of `half_extent` chunks on both sides of
-    /// the tracked position (`half_extent == 4` loads a 9x9 window).
+    /// 在所追踪位置两侧打开 `half_extent` 个区块宽的流式加载窗口
+    /// （`half_extent == 4` 会加载 9x9 的窗口）。
     #[inline]
     pub const fn new(half_extent: u32) -> Self {
         Self {
@@ -56,28 +56,28 @@ impl ChunkStreamer {
         }
     }
 
-    /// Coordinates currently held.
+    /// 当前持有的坐标。
     #[inline]
     pub fn loaded_count(&self) -> usize {
         self.loaded.len()
     }
 
-    /// Whether one chunk is inside the loaded set.
+    /// 某个区块是否位于已加载集合内。
     #[inline]
     pub fn contains(&self, coord: ChunkCoord) -> bool {
         self.loaded.contains(&coord)
     }
 
-    /// Drops all loaded chunk records (for scene unloads and tests).
+    /// 丢弃所有已加载区块记录（用于场景卸载和测试）。
     pub fn clear(&mut self) {
         self.loaded.clear();
     }
 
-    /// Recomputes the window around a chunk coordinate and reports loads and
-    /// unloads.
+    /// 围绕某个区块坐标重新计算窗口，并报告本次的
+    /// 加载与卸载。
     ///
-    /// Chunk-coordinates outside the lattice wrap through modular
-    /// arithmetic, so streams are cyclical worlds without a seam.
+    /// 超出格线的区块坐标通过模运算回绕，因此流式加载是
+    /// 无接缝的循环世界。
     #[must_use]
     pub fn poll(&mut self, chunk_x: u32, chunk_z: u32, lattice: (u32, u32)) -> StreamDiff {
         let half = self.half_extent;
@@ -95,7 +95,7 @@ impl ChunkStreamer {
         diff
     }
 
-    /// The flat chunk window, sorted (deterministic iteration order).
+    /// 展平的区块窗口，已排序（确定性的迭代顺序）。
     fn window(chunk_x: u32, chunk_z: u32, half: u32, lattice: (u32, u32)) -> BTreeSet<ChunkCoord> {
         let mut window = BTreeSet::new();
         let radius = (chunk_x as i64, chunk_z as i64);
@@ -111,7 +111,7 @@ impl ChunkStreamer {
         window
     }
 
-    /// Modular wrap into `[0, lattice)` for positive and negative inputs.
+    /// 对正负输入进行模运算回绕到 `[0, lattice)` 区间。
     #[inline]
     const fn wrap(value: i64, lattice: u32) -> u32 {
         let span = lattice as i64;

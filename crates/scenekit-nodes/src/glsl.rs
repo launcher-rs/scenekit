@@ -9,18 +9,17 @@ use crate::post::PostNodeEffect;
 use crate::value::NodeValueKind;
 use crate::wgsl::{Engine, Needs, Scope};
 
-/// Reserved configuration for GLSL generation; kept for backend parity with
-/// [`crate::wgsl::WgslOptions`].
+/// 供 GLSL 生成使用的保留配置；仅为与 [`crate::wgsl::WgslOptions`] 保持后端对等
+/// 而保留。
 #[derive(Clone, Copy, Debug, Default)]
 pub struct GlslOptions;
 
-/// Generated GLSL ES 3.00 program pair (vertex + fragment sources).
+/// 生成的 GLSL ES 3.00 程序对（顶点 + 片元源码）。
 ///
-/// Hosts bind attributes by name (`position`, `normal`, `uv`, `color`,
-/// `tangent`; the post pair synthesizes vertices from `gl_VertexID`) and
-/// uniforms by the flattened names declared in the sources. Node statements
-/// are byte-identical to the WGSL output of [`crate::wgsl`]; only type
-/// constructors and uniform accessors differ.
+/// 宿主按名称绑定属性（`position`、`normal`、`uv`、`color`、`tangent`；后处理那
+/// 一套用 `gl_VertexID` 合成顶点），并按源码中声明的扁平化名称绑定 uniform。节点
+/// 语句与 [`crate::wgsl`] 的 WGSL 输出逐字节一致，只有类型构造器和 uniform 访问
+/// 方式不同。
 #[derive(Clone, Debug)]
 pub struct NodeGlslProgram {
     label: Option<String>,
@@ -29,19 +28,19 @@ pub struct NodeGlslProgram {
 }
 
 impl NodeGlslProgram {
-    /// Returns the program label, when set.
+    /// 返回程序标签，若已设置。
     #[inline]
     pub fn label(&self) -> Option<&str> {
         self.label.as_deref()
     }
 
-    /// Returns the vertex-stage GLSL source.
+    /// 返回顶点阶段的 GLSL 源码。
     #[inline]
     pub fn vertex_source(&self) -> &str {
         &self.vertex_source
     }
 
-    /// Returns the fragment-stage GLSL source.
+    /// 返回片元阶段的 GLSL 源码。
     #[inline]
     pub fn fragment_source(&self) -> &str {
         &self.fragment_source
@@ -57,10 +56,10 @@ impl fmt::Display for NodeGlslProgram {
     }
 }
 
-/// Generates the GLSL ES 3.00 program pair for a node material.
+/// 为节点材质生成 GLSL ES 3.00 程序对。
 ///
-/// # Errors
-/// Returns the first [`NodeDiagnostic`] produced by graph validation.
+/// # 错误
+/// 返回图校验产生的第一条 [`NodeDiagnostic`]。
 pub fn generate_material_glsl(
     material: &NodeMaterial,
     _options: &GlslOptions,
@@ -99,10 +98,10 @@ pub fn generate_material_glsl(
     })
 }
 
-/// Generates the GLSL ES 3.00 program pair for a post node effect.
+/// 为后处理节点效果生成 GLSL ES 3.00 程序对。
 ///
-/// # Errors
-/// Returns the first [`NodeDiagnostic`] produced by graph validation.
+/// # 错误
+/// 返回图校验产生的第一条 [`NodeDiagnostic`]。
 pub fn generate_post_glsl(
     effect: &PostNodeEffect,
     _options: &GlslOptions,
@@ -129,8 +128,8 @@ pub fn generate_post_glsl(
     })
 }
 
-/// Flat uniform declarations shared by both material stages; hosts bind by
-/// name and unused entries are valid GLSL.
+/// 两个材质阶段共享的扁平 uniform 声明；宿主按名称绑定，未使用的条目
+/// 依然是合法 GLSL。
 fn push_glsl_uniforms(source: &mut String) {
     source.push_str("uniform mat4 view_projection;\n");
     source.push_str("uniform mat4 world;\n");
@@ -151,7 +150,7 @@ fn push_glsl_uniforms(source: &mut String) {
     source.push_str("uniform sampler2D material_albedo;\n");
 }
 
-/// Material GLSL vertex stage.
+/// 材质 GLSL 顶点阶段。
 fn material_vertex_stage(statements: &str, offset_text: &str, library: &str) -> String {
     let mut source = String::with_capacity(1024);
     source.push_str("#version 300 es\n");
@@ -182,7 +181,7 @@ fn material_vertex_stage(statements: &str, offset_text: &str, library: &str) -> 
     source
 }
 
-/// Material GLSL fragment stage.
+/// 材质 GLSL 片元阶段。
 fn material_fragment_stage(
     statements: &str,
     color_text: &str,
@@ -207,8 +206,8 @@ fn material_fragment_stage(
     source.push_str("\nvoid main() {\n");
     source.push_str(statements);
     match color_kind {
-        // A vec3 result (lighting, fog) must not lose its alpha through a
-        // GLSL vec4(vec3) constructor, which zero-fills w.
+        // vec3 结果（光照、雾）不能经由 GLSL 的 vec4(vec3) 构造器丢掉 alpha，
+        // 该构造器会把 w 补成 0。
         NodeValueKind::Vec3 => {
             source.push_str(&format!(
                 "    vec4 final_color = vec4({}, {});\n",
@@ -227,7 +226,7 @@ fn material_fragment_stage(
     source
 }
 
-/// Post GLSL full-screen triangle vertex stage (mirrors the scenekit post pass).
+/// 后处理 GLSL 全屏三角形顶点阶段（对应 scenekit 后处理通道）。
 fn post_vertex_stage() -> String {
     let mut source = String::with_capacity(512);
     source.push_str("#version 300 es\n");
@@ -243,7 +242,7 @@ fn post_vertex_stage() -> String {
     source
 }
 
-/// Post GLSL fragment stage.
+/// 后处理 GLSL 片元阶段。
 fn post_fragment_stage(
     statements: &str,
     color_text: &str,
@@ -275,7 +274,7 @@ fn post_fragment_stage(
     source
 }
 
-/// Conditional GLSL helper library (mirrors [`crate::wgsl`]'s WGSL library).
+/// 按需生成的 GLSL 辅助函数库（对应 [`crate::wgsl`] 的 WGSL 库）。
 fn glsl_library(needs: &Needs) -> String {
     let mut source = String::new();
     if needs.any_lighting() {

@@ -1,23 +1,23 @@
-//! Per-frame node transform synchronization from physics worlds.
+//! 每帧把物理世界的变换同步到场景节点。
 
 use alloc::vec::Vec;
 
 use scenekit_core::PhysicsBodyId;
 use scenekit_math::Transform;
 
-/// One body → node writeback decision.
+/// 一次刚体 → 节点的回写决定。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SyncEntry {
-    /// Body whose transform was written.
+    /// 被回写了变换的刚体。
     pub body: PhysicsBodyId,
-    /// Transform the node should adopt this frame.
+    /// 节点本帧应采用的变换。
     pub transform: Transform,
-    /// Debug layer marker for engine tooling.
+    /// 供引擎工具使用的调试层标记。
     pub layer: u8,
 }
 
-/// Per-frame writeback queue produced by the engine loop.
+/// 引擎循环产生的逐帧回写队列。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SyncQueue {
@@ -25,27 +25,27 @@ pub struct SyncQueue {
 }
 
 impl SyncQueue {
-    /// Appends one entry.
+    /// 追加一个条目。
     #[inline]
     pub fn push(&mut self, entry: SyncEntry) {
         self.entries.push(entry);
     }
 
-    /// Number of dirty nodes this frame.
+    /// 本帧脏节点的数量。
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
-    /// True when no node needs a write.
+    /// 无需写入任何节点时为 true。
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
-    /// Entries in body-id order for deterministic scene writes.
+    /// 按刚体 id 排序的条目，保证场景写入顺序确定。
     #[must_use]
     pub fn sorted(&self) -> Vec<SyncEntry> {
         let mut entries = self.entries.clone();
@@ -53,21 +53,21 @@ impl SyncQueue {
         entries
     }
 
-    /// Iterates the raw entry order.
+    /// 按条目的原始顺序遍历。
     #[inline]
     #[must_use]
     pub fn entries(&self) -> &[SyncEntry] {
         &self.entries
     }
 
-    /// Clears the queue for the next frame.
+    /// 清空队列，供下一帧使用。
     #[inline]
     pub fn clear(&mut self) {
         self.entries.clear();
     }
 }
 
-/// Durable body → node mapping kept across frames.
+/// 跨帧保留的刚体 → 节点持久映射。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PhysicsTransformSync {
@@ -75,14 +75,14 @@ pub struct PhysicsTransformSync {
 }
 
 impl PhysicsTransformSync {
-    /// Creates an empty mapping.
+    /// 创建空映射。
     #[inline]
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Binds a body to a scene node (opaque `u64` node handle).
+    /// 把刚体绑定到场景节点（不透明的 `u64` 节点句柄）。
     #[inline]
     #[must_use]
     pub fn bind(&mut self, body: PhysicsBodyId, node: u64) -> bool {
@@ -93,7 +93,7 @@ impl PhysicsTransformSync {
         true
     }
 
-    /// Unbinds a body.
+    /// 解除某个刚体的绑定。
     #[inline]
     pub fn unbind(&mut self, body: PhysicsBodyId) -> bool {
         let before = self.bindings.len();
@@ -101,23 +101,22 @@ impl PhysicsTransformSync {
         self.bindings.len() != before
     }
 
-    /// Live binding count.
+    /// 现有绑定的数量。
     #[inline]
     #[must_use]
     pub fn len(&self) -> usize {
         self.bindings.len()
     }
 
-    /// True when nothing is bound yet.
+    /// 尚未绑定任何对象时为 true。
     #[inline]
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.bindings.is_empty()
     }
 
-    /// Snapshot the queue once: every bound body produces a `SyncEntry`
-    /// with its freshest transform. Static-bodies are skipped to keep the
-    /// write list small.
+    /// 采集一次队列快照：每个已绑定的刚体都用最新变换生成一条 `SyncEntry`。
+    /// 静态刚体会被跳过，以保持写入列表简短。
     #[must_use]
     pub fn collect(&self, world: &crate::world::PhysicsWorld) -> SyncQueue {
         let mut queue = SyncQueue::default();

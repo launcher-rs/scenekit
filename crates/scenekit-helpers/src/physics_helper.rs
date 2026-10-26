@@ -1,30 +1,29 @@
-//! Physics collider debug helpers.
+//! 物理碰撞体调试辅助工具。
 //!
-//! Owns no geometry of its own: wireframes come straight out of
-//! scenekit-physics's `debug_wireframe`, re-colored per collider into a
-//! `LineGeometry` so the renderer-facing debug pipeline stays untouched.
-//! Enabled behind the `physics` feature.
+//! 本身不持有任何几何体：线框直接来自 scenekit-physics 的
+//! `debug_wireframe`，按碰撞体重新着色为 `LineGeometry`，因此面向渲染器的
+//! 调试管线保持不变。在 `physics` 特性背后启用。
 
 use crate::LineGeometry;
 use scenekit_core::Color;
 use scenekit_math::Transform;
 use scenekit_physics::{ColliderShape, PhysicsWorld, debug_wireframe};
 
-/// Collider wireframe helper that colors per collider class.
+/// 按碰撞体类别着色的碰撞体线框辅助工具。
 ///
-/// Solid colliders default to cyan, sensor colliders to warm orange, so
-/// trigger volumes read apart from physical walls in debug lists.
+/// 实体碰撞体默认为青色，传感器碰撞体为暖橙色，这样在调试列表中触发体积
+/// 能与实体墙区分开来。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColliderDebugHelper {
-    /// Wireframe color for solid colliders.
+    /// 实体碰撞体的线框颜色。
     pub solid_color: Color,
-    /// Wireframe color for sensor colliders.
+    /// 传感器碰撞体的线框颜色。
     pub sensor_color: Color,
 }
 
 impl ColliderDebugHelper {
-    /// Solid cyan / sensor orange defaults.
+    /// 实体青色 / 传感器橙色的默认值。
     #[inline]
     pub const fn new() -> Self {
         Self {
@@ -33,7 +32,7 @@ impl ColliderDebugHelper {
         }
     }
 
-    /// Sets custom colors.
+    /// 设置自定义颜色。
     #[inline]
     pub const fn with_colors(mut self, solid_color: Color, sensor_color: Color) -> Self {
         self.solid_color = solid_color;
@@ -41,7 +40,7 @@ impl ColliderDebugHelper {
         self
     }
 
-    /// Wireframes one collider shape under a transform.
+    /// 在某个变换下为一个碰撞体形状绘制线框。
     pub fn shape_to_geometry(
         &self,
         shape: &ColliderShape,
@@ -55,7 +54,7 @@ impl ColliderDebugHelper {
         geometry
     }
 
-    /// Wireframes every collider in `world`, colored by sensor/solid class.
+    /// 为 `world` 中的每个碰撞体绘制线框，按传感器/实体类别着色。
     pub fn world_to_geometry(&self, world: &PhysicsWorld) -> LineGeometry {
         let mut geometry = LineGeometry::new();
         for collider in world.colliders() {

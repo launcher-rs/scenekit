@@ -1,21 +1,21 @@
-//! Schlick fresnel reflectance for water and wet surfaces.
+//! 水面与湿润表面的 Schlick 菲涅耳反射率。
 
-/// Fresnel reflectance parameters (Schlick approximation).
+/// 菲涅耳反射率参数（Schlick 近似）。
 ///
-/// `base_reflectance` (`F0`) is the reflectance at a grazing-normal angle;
-/// water sits near `0.02`, glass near `0.04`, and metals far higher.
+/// `base_reflectance`（`F0`）是法线掠射角处的反射率；
+/// 水约为 `0.02`，玻璃约为 `0.04`，金属则远高于此。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct FresnelParams {
-    /// Reflectance at zero incidence, `0..=1`.
+    /// 零入射角处的反射率，`0..=1`。
     pub base_reflectance: f32,
-    /// Optional roughness tint applied to the reflected lobe; `1.0` keeps
-    /// the reflection glossy per the Schlick curve itself.
+    /// 施加于反射叶的可选粗糙度色调；`1.0` 表示仅按 Schlick 曲线本身
+    /// 保持反射光泽。
     pub sheen: f32,
 }
 
 impl FresnelParams {
-    /// Creates the classic Schlick setup with a sheen factor.
+    /// 创建带光泽因子的经典 Schlick 配置。
     #[inline]
     #[must_use]
     pub const fn new(base_reflectance: f32) -> Self {
@@ -25,14 +25,14 @@ impl FresnelParams {
         }
     }
 
-    /// Water default: the refraction index -> `~0.02` reflectance.
+    /// 水的默认值：折射率 -> `~0.02` 反射率。
     #[inline]
     #[must_use]
     pub const fn water() -> Self {
         Self::new(0.020_371)
     }
 
-    /// Returns these parameters locked to a fixed sheen loss `0..=1`.
+    /// 返回锁定为固定光泽损失 `0..=1` 的这些参数。
     #[inline]
     #[must_use]
     pub const fn with_sheen(mut self, sheen: f32) -> Self {
@@ -40,10 +40,10 @@ impl FresnelParams {
         self
     }
 
-    /// Schlick's `R = F0 + (1 - F0)(1 - cosθ)^5`.
+    /// Schlick 公式 `R = F0 + (1 - F0)(1 - cosθ)^5`。
     ///
-    /// `cos_theta` clamps into `[0, 1]` — pass `dot(normal, view)` clamped
-    /// already for grazing surfaces.
+    /// `cos_theta` 钳制到 `[0, 1]` —— 对掠射表面请直接传入已钳制的
+    /// `dot(normal, view)`。
     #[must_use]
     #[inline]
     pub fn reflectance(&self, cos_theta: f32) -> f32 {
@@ -67,7 +67,7 @@ mod tests {
         let grazing = water.reflectance(0.02);
         assert!(grazing > 0.5, "grazing angles approach mirror reflections");
         assert!(grazing <= 1.0);
-        // Sheen fades the reflection linearly.
+        // 光泽线性地衰减反射。
         assert!((water.with_sheen(0.0).reflectance(0.9)).abs() < 1.0e-6);
     }
 }

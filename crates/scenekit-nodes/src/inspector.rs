@@ -1,15 +1,14 @@
-//! `Inspectable` snapshots for node artifacts behind the `inspector` feature.
+//! `inspector` feature 背后节点产物的 `Inspectable` 快照。
 //!
-//! Node materials and post effects appear in the scene inspector exactly
-//! like built-in materials: one row per artifact with read-only typed
-//! fields the egui/WASM frontends can render.
+//! 节点材质与后处理效果在场景检视器中的呈现与内置材质完全一致：每个产物
+//! 一行，带有 egui/WASM 前端可渲染的只读类型化字段。
 
 use scenekit_core::inspector::{Inspectable, InspectorId, InspectorItem, InspectorSnapshot};
 
 use crate::material::NodeMaterial;
 use crate::post::PostNodeEffect;
 
-/// Incrementing snapshot-local identifier source.
+/// 递增的、快照内部专用的 id 来源。
 struct IdSource(u64);
 
 impl IdSource {

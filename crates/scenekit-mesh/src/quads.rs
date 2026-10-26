@@ -1,11 +1,10 @@
-//! Sprite and billboard quad helpers for particle rendering.
+//! 用于粒子渲染的精灵和公告板四边形辅助函数。
 //!
-//! Particle billboards and sprites are camera-facing quads. scenekit-renderer
-//! expands billboards on the GPU from a single vertex, but CPU-side
-//! consumers — WebGPU/WebGL fallbacks, editor previews, and tests — need the
-//! same quad as real geometry. [`quad_geometry`] produces that canonical
-//! unit quad; its UV layout matches [`crate::primitives::plane_geometry`]
-//! (bottom-left vertex carries UV `(0, 1)`).
+//! 粒子公告板和精灵是朝向相机的四边形。scenekit-renderer 会在 GPU 上从单个
+//! 顶点展开公告板，但 CPU 侧的消费者 —— WebGPU/WebGL 回退、编辑器预览和测试
+//! —— 需要以真实几何体得到同样的四边形。[`quad_geometry`] 生成那个规范的
+//! 单位四边形；其 UV 布局与 [`crate::primitives::plane_geometry`] 一致
+//! （左下角顶点携带 UV `(0, 1)`）。
 
 use alloc::vec;
 
@@ -13,10 +12,10 @@ use scenekit_math::{Vec2, Vec3};
 
 use crate::Geometry;
 
-/// Creates a single centered quad facing `+Z`.
+/// 创建一个朝 `+Z` 的居中的单个四边形。
 ///
-/// The quad spans `width × height` in the XY plane with corner UVs. Invalid
-/// (`non-positive`) sizes return an empty [`Geometry`].
+/// 四边形在 XY 平面上占据 `width × height`，角点带 UV。无效（`非正`）的尺寸
+/// 返回空的 [`Geometry`]。
 #[must_use]
 pub fn quad_geometry(width: f32, height: f32) -> Geometry {
     if width <= 0.0 || height <= 0.0 {

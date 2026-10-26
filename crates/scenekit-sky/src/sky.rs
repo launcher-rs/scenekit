@@ -1,33 +1,31 @@
-//! Procedural sky evaluation (Rayleigh / Mie analytic approximation).
+//! 程序化天空求值（Rayleigh / Mie 解析近似）。
 //!
-//! The CPU model is a compact analytic approximation tuned for scenekit
-//! examples and background passes: it is deterministic, cheap (a handful of
-//! trig/exp calls per sample), and matches the packed WGSL sky shader state
-//! used by the renderer `environment` feature.
+//! 该 CPU 模型是为 scenekit 示例与背景通道调校的紧凑解析近似：它确定、
+//! 廉价（每样本数次三角/指数调用），并与渲染器 `environment` 特性使用的
+//! 打包 WGSL 天空着色器状态匹配。
 
 use scenekit_math::Vec3;
 use scenekit_math::float::sqrt;
 
-/// Procedural sky parameters shared by CPU evaluation and the GPU shader.
+/// CPU 求值与 GPU 着色器共享的程序化天空参数。
 ///
-/// `turbidity` scales haze thickness; `rayleigh` scales air-scattering
-/// brightness; `mie` scales the halo amplitude; `mie_g`
-/// (usually `0.6..=0.99`) tightens the forward luster.
+/// `turbidity` 缩放雾霾厚度；`rayleigh` 缩放空气散射亮度；`mie` 缩放光晕
+/// 幅度；`mie_g`（通常为 `0.6..=0.99`）收紧前向光泽。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SkyModel {
-    /// Haze thickness factor, usually `2..=12`.
+    /// 雾霾厚度因子，通常为 `2..=12`。
     pub turbidity: f32,
-    /// Air-molecule luminance factor `0..=3`.
+    /// 空气分子亮度因子 `0..=3`。
     pub rayleigh: f32,
-    /// Mie scattering amplitude `0..=1`.
+    /// Mie 散射幅度 `0..=1`。
     pub mie: f32,
-    /// Mie forward-scatter asymmetry `0..=1`.
+    /// Mie 前向散射不对称性 `0..=1`。
     pub mie_g: f32,
 }
 
 impl SkyModel {
-    /// A pleasant daytime default (clear sky, light haze).
+    /// 宜人的白天默认值（晴朗天空，轻微雾霾）。
     #[inline]
     pub const fn clear_day() -> Self {
         Self {
@@ -38,7 +36,7 @@ impl SkyModel {
         }
     }
 
-    /// A dusty, low-contrast haze preset.
+    /// 多尘、低对比度的雾霾预设。
     #[inline]
     pub const fn overcast_haze() -> Self {
         Self {
@@ -49,21 +47,21 @@ impl SkyModel {
         }
     }
 
-    /// Returns this model with a turbidity factor.
+    /// 返回带有指定雾霾因子的此模型。
     #[inline]
     pub const fn with_turbidity(mut self, turbidity: f32) -> Self {
         self.turbidity = turbidity;
         self
     }
 
-    /// Returns this model with a Rayleigh factor.
+    /// 返回带有指定 Rayleigh 因子的此模型。
     #[inline]
     pub const fn with_rayleigh(mut self, rayleigh: f32) -> Self {
         self.rayleigh = rayleigh;
         self
     }
 
-    /// Returns this model with the Mie factor pair `(mie, mie_g)`.
+    /// 返回带有 Mie 因子对 `(mie, mie_g)` 的此模型。
     #[inline]
     pub const fn with_mie(mut self, mie: f32, mie_g: f32) -> Self {
         self.mie = mie;
@@ -71,21 +69,20 @@ impl SkyModel {
         self
     }
 
-    /// Evaluates sky radiance (linear RGB scale) for a unit view direction
-    /// with the sun at `sun_direction` (also unit-length).
+    /// 针对单位视图方向求值天空辐射亮度（线性 RGB 尺度），
+    /// 太阳位于 `sun_direction`（同样为单位长度）。
     ///
-    /// The model composes three parts: a Rayleigh zenith/horizon gradient
-    /// scaled by view pitch, a turbidity-driven haze term that warms near
-    /// the horizon, and a Mie halo around the sun. Below-horizon view
-    /// directions clamp, so the sky itself never flips upside down — ground
-    /// handling belongs to [`crate::skybox::GroundedSkybox`].
+    /// 该模型组合三部分：按视图俯仰缩放的 Rayleigh 天顶/地平线渐变、
+    /// 由雾霾驱动而在地平线附近变暖的雾霾项，以及太阳周围的 Mie 光晕。
+    /// 地平线以下的视图方向会被钳制，因此天空本身从不颠倒 ——
+    /// 地面处理属于 [`crate::skybox::GroundedSkybox`]。
     #[must_use]
     pub fn rgb_at(&self, view: Vec3, sun_direction: Vec3) -> [f32; 3] {
         let zenith_view = view.y.clamp(0.0, 1.0);
         let sun_elevation = sun_direction.y.clamp(-1.0, 1.0);
         let day_factor = (1.0 + sun_elevation) * 0.5;
 
-        // Rayleigh: air-scattering reads brighter toward the horizon.
+        // Rayleigh：空气散射朝地平线方向读起来更亮。
         let falloff = sqrt(1.0 - zenith_view * zenith_view);
         let rayleigh = self.rayleigh.max(0.0);
         let air_brightness = (0.55 + 0.35 * rayleigh.min(3.0) / 3.0).max(0.2);
@@ -95,12 +92,12 @@ impl SkyModel {
             (0.55 + 0.44 * falloff) * air_brightness,
         ];
 
-        // Turbidity: haze warms and desaturates near the horizon.
+        // 雾霾：在地平线附近变暖并降低饱和度。
         let haze = (self.turbidity.max(0.0) * 0.05) * (1.0 - zenith_view) * (1.0 - zenith_view);
         color[0] *= 1.0 + haze * 1.2;
         color[2] *= 1.0 - haze * 0.55;
 
-        // Mie halo: bright glow tightening around the sun direction.
+        // Mie 光晕：围绕太阳方向收紧的明亮辉光。
         let cos_view_sun = view.dot(sun_direction).clamp(0.0, 1.0);
         let g = self.mie_g.clamp(0.0, 0.999);
         let g_squared = g * g;
@@ -118,7 +115,7 @@ impl SkyModel {
         color[1] += halo * 0.85;
         color[2] += halo;
 
-        // Luminance scaling: bright days, dim dawns, dark overcast.
+        // 亮度缩放：明亮白昼、昏暗黎明、阴暗阴天。
         for item in &mut color {
             *item *= 0.35 + 0.85 * day_factor;
         }

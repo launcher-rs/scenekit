@@ -1,40 +1,36 @@
-//! Environment capability notes for the browser fallback renderers
-//! (scenekit v1.8.0).
+//! 浏览器回退渲染器的环境能力说明（scenekit v1.8.0）。
 //!
-//! The `scenekit-renderer` `environment` feature (terrain splats, sky domes,
-//! water surfaces) drives wgpu (WebGPU in the browser). Every scenekit browser
-//! fallback also needs a stated environment plan so WASM targets degrade
-//! predictably:
+//! `scenekit-renderer` 的 `environment` 功能（地形 splat、天空穹顶、水面）驱动
+//! wgpu（浏览器中即 WebGPU）。每个 scenekit 浏览器回退同样需要一份明确的环境
+//! 方案，好让 WASM 目标可预测地降级：
 //!
-//! * **WebGPU** — full parity: the three WGSL pipelines plus the
-//!   reflection/refraction render-target reads for water all compile.
-//! * **WebGL 2** — framebuffers and float textures are real, so
-//!   reflection/refraction stay available, but the dynamic uniform-offset
-//!   belt is unavailable; hosts translate each environment material into a
-//!   static set of GLSL uniforms and re-upload per slot.
-//! * **WebGL 1** — render-to-texture float targets and instancing are not
-//!   guaranteed; the fallback tints expanded terrain/water geometry with
-//!   CPU-baked splat weights on the vertex color attribute, drives the sky
-//!   dome from vertex colors alone, and drops screen-space water effects.
+//! * **WebGPU** — 完全对齐：三条 WGSL 管线加上水面所需的反射/折射渲染目标读取
+//!   都能编译。
+//! * **WebGL 2** — 帧缓冲和浮点纹理真实可用，因此反射/折射仍然保留，但动态
+//!   uniform 偏移带不可用；宿主把每个环境材质转换成一组静态 GLSL uniform 并按
+//!   槽位重新上传。
+//! * **WebGL 1** — 不保证支持输出到浮点纹理和实例化；回退方案用顶点颜色属性上
+//!   CPU 预烘焙的 splat 权重为展开的地形/水几何着色，仅凭顶点颜色驱动天空穹顶，
+//!   并放弃屏幕空间水效果。
 //!
-//! [`environment_fallback_plan`] turns a [`WebGlCapabilityLevel`] into this
-//! decision so callers can branch once instead of string-matching labels.
+//! [`environment_fallback_plan`] 将 [`WebGlCapabilityLevel`] 转换为上述决策，
+//! 让调用方只需分支一次，而不必对标签做字符串匹配。
 
 use crate::WebGlCapabilityLevel;
 
-/// How environment materials are rendered by a browser fallback.
+/// 浏览器回退渲染环境材质所采用的方式。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EnvironmentFallbackPlan {
-    /// WGSL pipelines + reflection/refraction targets (WebGPU).
+    /// WGSL 管线 + 反射/折射目标（WebGPU）。
     Full,
-    /// Static per-slot GLSL uniforms; screen-space water survives.
+    /// 每个槽位一组静态 GLSL uniform；屏幕空间水效果仍可用。
     StaticUniforms,
-    /// CPU-baked vertex-color tinting; no screen-space water effects.
+    /// CPU 预烘焙的顶点颜色着色；没有屏幕空间水效果。
     VertexColorTint,
 }
 
 impl EnvironmentFallbackPlan {
-    /// Returns whether water can read reflection/refraction render targets.
+    /// 返回水能否读取反射/折射渲染目标。
     #[inline]
     pub const fn supports_screen_space_water(self) -> bool {
         match self {
@@ -44,13 +40,13 @@ impl EnvironmentFallbackPlan {
         }
     }
 
-    /// Returns whether the CPU must bake splat weights into vertex colors.
+    /// 返回 CPU 是否必须把 splat 权重预烘焙进顶点颜色。
     #[inline]
     pub const fn bakes_splat_weights(self) -> bool {
         matches!(self, Self::VertexColorTint)
     }
 
-    /// Compact diagnostics label.
+    /// 紧凑的诊断标签。
     #[inline]
     pub const fn label(self) -> &'static str {
         match self {
@@ -61,7 +57,7 @@ impl EnvironmentFallbackPlan {
     }
 }
 
-/// Resolves the environment plan available at a browser capability level.
+/// 解析在给定浏览器能力级别下可用的环境方案。
 #[inline]
 pub const fn environment_fallback_plan(level: WebGlCapabilityLevel) -> EnvironmentFallbackPlan {
     match level {

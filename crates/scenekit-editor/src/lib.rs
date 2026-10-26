@@ -1,30 +1,26 @@
-//! Offline CPU editor tooling for scenekit.
+//! 面向 scenekit 的离线 CPU 侧编辑器工具集。
 //!
-//! This crate glues the engine crates into the shape an editor needs: an
-//! [`EditorSession`] that owns a [`scenekit_scene::SceneGraph`] plus an undo
-//! history of concrete [`EditCommand`] trees, gizmo drag math, panel models
-//! for the scene tree and inspector, material field editing, asset browsing
-//! over `scenekit-loader`, timeline previews over `scenekit-animato`, and a small
-//! versioned project metadata exchange.
+//! 本 crate 将各引擎 crate 拼成编辑器所需的外形：一个 [`EditorSession`]
+//! 拥有 [`scenekit_scene::SceneGraph`] 及一棵由具体 [`EditCommand`] 构成的撤销
+//! 历史、Gizmo 拖拽运算、场景树与检查器的面板模型、材质字段编辑、基于
+//! `scenekit-loader` 的资源浏览、基于 `scenekit-animato` 的时间轴预览，
+//! 以及一份小型的带版本项目元数据交换格式。
 //!
-//! The crate renders nothing and open no windows. It is the deterministic
-//! model layer behind host faces — the egui facade example, HTML tools, and
-//! native windows — so every host agrees on pixel solves, selection rules,
-//! and undo granularity for the same input stream. Heavy integrations
-//! (`scenekit-loader`, `scenekit-animato`, `scenekit-material`) stay behind
-//! features so bare-metal or web tool builds stay lean.
+//! 本 crate 不做任何绘制也不打开任何窗口。它是宿主界面——egui 门面示例、
+//! HTML 工具与原生窗口——背后的确定性模型层，因此对同一输入流，每个宿主都在
+//! 像素求解、选择规则和撤销粒度上达成一致。重量级集成（`scenekit-loader`、
+//! `scenekit-animato`、`scenekit-material`）留在 feature 之后，
+//! 使裸机或 Web 工具构建保持精简。
 //!
-//! - `shell`: the session state machine, standard panel stack, gizmo drags.
-//! - `history`: concrete edit commands with inverse computation.
-//! - `gizmo`: axis picking and snapped delta application.
-//! - `panels`: scene tree rows with depth, selection, and lock state.
-//! - `inspector`: selected-node rows plus edit routing (feature `inspector`).
-//! - `material_editor`: PBR/physical field writes with clamps (feature
-//!   `material`).
-//! - `assets`: browser rows over loader statuses (feature `assets`).
-//! - `timeline`: playback preview over the animato loop solver (feature
-//!   `timeline`).
-//! - `project`: versioned project metadata exchange.
+//! - `shell`：会话状态机、标准面板堆栈、Gizmo 拖拽。
+//! - `history`：带逆计算的具体编辑命令。
+//! - `gizmo`：轴拾取与吸附增量应用。
+//! - `panels`：带深度、选择与锁定状态的场景树行。
+//! - `inspector`：选中节点行加编辑路由（feature `inspector`）。
+//! - `material_editor`：带钳制的 PBR/物理字段写入（feature `material`）。
+//! - `assets`：基于加载器状态的浏览器行（feature `assets`）。
+//! - `timeline`：基于 animato 循环求解器的播放预览（feature `timeline`）。
+//! - `project`：带版本的项目元数据交换。
 
 mod gizmo;
 mod history;
@@ -41,7 +37,7 @@ mod material_editor;
 #[cfg(feature = "timeline")]
 mod timeline;
 
-/// Crate version reported by editor sessions and project metadata.
+/// 由编辑器会话与项目元数据报告的 crate 版本。
 pub const EDITOR_VERSION: &str = "1.10.0";
 
 pub use gizmo::{
