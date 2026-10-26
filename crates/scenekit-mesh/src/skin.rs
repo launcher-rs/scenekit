@@ -185,6 +185,7 @@ pub fn apply_morph(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use alloc::vec;
     use scenekit_math::Vec4;
 
     #[test]
