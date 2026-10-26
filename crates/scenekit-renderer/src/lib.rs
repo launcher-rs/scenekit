@@ -33,7 +33,7 @@ pub use frame::{FrameContext, FrameStats, PipelineCacheStats, RendererDiagnostic
 pub use gbuffer::{GBuffer, RenderTargetDescriptor, RenderTargetKind};
 pub use gpu_scene::{
     DrawSubmission, GpuIndexFormat, GpuMesh, GpuScene, GpuTexture, NodeMaterialSlot,
-    PackedGeometry, PackedVertex, RendererLight, RendererMaterial, TextureStore,
+    PackedGeometry, PackedVertex, RendererLight, RendererMaterial, SkinVertex, TextureStore,
     to_wgpu_address_mode, to_wgpu_compare, to_wgpu_filter_mode, to_wgpu_texture_format,
 };
 pub use material::{GpuMaterial, MaterialUniform};
@@ -47,8 +47,10 @@ pub use pass::culling::EnvironmentDrawSubmission;
 pub use pass::culling::{CullingStats, collect_visible_draws};
 pub use pass::sort::{sort_opaque_front_to_back, sort_transparent_back_to_front};
 pub use pipeline_cache::{PipelineCache, RenderPassKind, RendererPipelineKey};
-pub use renderer::Renderer;
+pub use renderer::{MESH_COLOR_WGSL, Renderer};
 pub use shadow::ShadowMapAtlas;
-pub use skinning::{GpuSkinningRegistry, SKINNING_WGSL};
+pub use skinning::{
+    GpuSkinningRegistry, SKINNING_WGSL, SkinDemand, SkinSlot, SkinStorage,
+};
 
 pub use wgpu;

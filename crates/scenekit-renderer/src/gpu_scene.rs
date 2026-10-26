@@ -19,24 +19,24 @@ use wgpu::util::DeviceExt;
 #[cfg(feature = "environment")]
 use crate::environment_slots::EnvironmentSlot;
 
-/// Interleaved GPU vertex layout used by the v0.6 renderer.
+/// v0.6 渲染器使用的交错式 GPU 顶点布局。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct PackedVertex {
-    /// Vertex position.
+    /// 顶点位置。
     pub position: [f32; 3],
-    /// Vertex normal.
+    /// 顶点法线。
     pub normal: [f32; 3],
-    /// Primary texture coordinate.
+    /// 主纹理坐标。
     pub uv: [f32; 2],
-    /// Vertex color.
+    /// 顶点颜色。
     pub color: [f32; 4],
-    /// Tangent vector and handedness.
+    /// 切线向量与手性。
     pub tangent: [f32; 4],
 }
 
 impl PackedVertex {
-    /// Returns the wgpu vertex-buffer layout.
+    /// 返回 wgpu 顶点缓冲区布局。
     pub const fn layout() -> wgpu::VertexBufferLayout<'static> {
         const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
             0 => Float32x3,
@@ -53,18 +53,60 @@ impl PackedVertex {
     }
 }
 
-/// Index type chosen for packed geometry.
+/// 蒙皮顶点的每顶点关节索引与权重，占用第二个顶点缓冲槽。
+///
+/// `PackedVertex` 的字节布局是拾取路径与打包测试依赖的契约，所以蒙皮属性
+/// 单独成缓冲，只在 `SkinningAttributes::matches(vertex_count)` 成立时上传。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct SkinVertex {
+    /// 四个关节索引。
+    pub joints: [u16; 4],
+    /// 与关节索引对应的权重，调用方应归一化为总和 1。
+    pub weights: [f32; 4],
+}
+
+impl SkinVertex {
+    /// 由每顶点蒙皮属性打包出 GPU 顶点流。
+    pub fn from_attributes(attributes: &scenekit_mesh::SkinningAttributes) -> Vec<Self> {
+        attributes
+            .joints
+            .iter()
+            .zip(attributes.weights.iter())
+            .map(|(joints, weights)| Self {
+                joints: *joints,
+                weights: *weights,
+            })
+            .collect()
+    }
+
+    /// 返回蒙皮属性顶点缓冲的 wgpu 布局（属性槽 5 与 6）。
+    ///
+    /// 从 5 起而不是 4：`PackedVertex` 已占到 @location(4) 的切线，两个缓冲
+    /// 共享同一套顶点属性槽位号，撞位会让管线创建直接校验失败。
+    pub const fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRIBUTES: [wgpu::VertexAttribute; 2] =
+            wgpu::vertex_attr_array![5 => Uint16x4, 6 => Float32x4];
+        wgpu::VertexBufferLayout {
+            array_stride: core::mem::size_of::<SkinVertex>() as u64,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRIBUTES,
+        }
+    }
+}
+
+/// 为打包几何体选择的索引类型。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum GpuIndexFormat {
-    /// 16-bit index buffer.
+    /// 16 位索引缓冲区。
     Uint16,
-    /// 32-bit index buffer.
+    /// 32 位索引缓冲区。
     Uint32,
 }
 
 impl GpuIndexFormat {
-    /// Returns the matching wgpu index format.
+    /// 返回对应的 wgpu 索引格式。
     #[inline]
     pub const fn to_wgpu(self) -> wgpu::IndexFormat {
         match self {
@@ -74,22 +116,22 @@ impl GpuIndexFormat {
     }
 }
 
-/// CPU-packed geometry ready for GPU upload.
+/// 已在 CPU 端打包、可供 GPU 上传的几何体。
 #[derive(Clone, Debug, PartialEq)]
 pub struct PackedGeometry {
-    /// Interleaved vertices.
+    /// 交错排列的顶点。
     pub vertices: Vec<PackedVertex>,
-    /// Raw index bytes in `index_format`.
+    /// 按 `index_format` 存放的原始索引字节。
     pub index_bytes: Vec<u8>,
-    /// Number of indices.
+    /// 索引数量。
     pub index_count: u32,
-    /// Index storage format.
+    /// 索引存储格式。
     pub index_format: GpuIndexFormat,
-    /// Local-space geometry bounds.
+    /// 局部空间的几何体范围。
     pub aabb: Aabb,
 }
 
-/// Uploaded GPU mesh buffers.
+/// 已上传的 GPU 网格缓冲区。
 #[derive(Debug)]
 pub struct GpuMesh {
     vertex_buffer: wgpu::Buffer,
@@ -98,7 +140,7 @@ pub struct GpuMesh {
 }
 
 impl GpuMesh {
-    /// Builds a mesh from already-uploaded buffers (environment slots).
+    /// 从已上传的缓冲区构建网格（环境槽位）。
     #[cfg(feature = "environment")]
     #[inline]
     pub(crate) const fn from_buffers(
@@ -113,46 +155,46 @@ impl GpuMesh {
         }
     }
 
-    /// Returns the vertex buffer.
+    /// 返回顶点缓冲区。
     #[inline]
     pub const fn vertex_buffer(&self) -> &wgpu::Buffer {
         &self.vertex_buffer
     }
 
-    /// Returns the index buffer.
+    /// 返回索引缓冲区。
     #[inline]
     pub const fn index_buffer(&self) -> &wgpu::Buffer {
         &self.index_buffer
     }
 
-    /// Returns packed geometry metadata.
+    /// 返回打包后的几何体元数据。
     #[inline]
     pub const fn packed(&self) -> &PackedGeometry {
         &self.packed
     }
 }
 
-/// Renderer-side material registry entry.
+/// 渲染器端的材质注册表条目。
 #[derive(Clone, Debug, PartialEq)]
 pub enum RendererMaterial {
-    /// Metallic-roughness material.
+    /// 金属度-粗糙度材质。
     Pbr(PbrMaterial),
-    /// Advanced physical material.
+    /// 高级物理材质。
     Physical(PhysicalMaterial),
-    /// Constant-color unlit material.
+    /// 恒定颜色的无光照材质。
     Unlit(UnlitMaterial),
-    /// Diffuse Lambert material.
+    /// 漫反射 Lambert 材质。
     Lambert(LambertMaterial),
-    /// Cel-shaded material.
+    /// 卡通着色材质。
     Toon(ToonMaterial),
-    /// Wireframe/debug preview material.
+    /// 线框/调试预览材质。
     Wireframe(WireframeMaterial),
-    /// Normal visualization material.
+    /// 法线可视化材质。
     Normal(NormalMaterial),
 }
 
 impl RendererMaterial {
-    /// Returns the material pipeline key.
+    /// 返回材质管线键。
     #[inline]
     pub fn pipeline_key(&self) -> PipelineKey {
         match self {
@@ -166,7 +208,7 @@ impl RendererMaterial {
         }
     }
 
-    /// Returns whether the material should be depth-sorted with transparent draws.
+    /// 返回该材质是否应与透明绘制一起进行深度排序。
     #[inline]
     pub fn is_transparent(&self) -> bool {
         match self {
@@ -180,7 +222,7 @@ impl RendererMaterial {
         }
     }
 
-    /// Returns the base preview color used by the stable v1 renderer path.
+    /// 返回稳定的 v1 渲染器路径所用的基础预览颜色。
     #[inline]
     pub fn preview_color(&self) -> Color {
         match self {
@@ -197,7 +239,7 @@ impl RendererMaterial {
         }
     }
 
-    /// Returns a compact shader-family code for the shared v1 preview shader.
+    /// 为共享的 v1 预览着色器返回一个紧凑的着色器族编码。
     #[inline]
     pub fn preview_shader_code(&self) -> f32 {
         match self {
@@ -212,103 +254,101 @@ impl RendererMaterial {
     }
 }
 
-/// Renderer-side texture metadata.
+/// 渲染器端的纹理元数据。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GpuTexture {
-    /// Texture width.
+    /// 纹理宽度。
     pub width: u32,
-    /// Texture height.
+    /// 纹理高度。
     pub height: u32,
-    /// CPU texture format.
+    /// CPU 纹理格式。
     pub format: TextureFormat,
-    /// Matching wgpu texture format, when supported.
+    /// 对应的 wgpu 纹理格式（若受支持）。
     pub wgpu_format: Option<wgpu::TextureFormat>,
-    /// Sampler metadata.
+    /// 采样器元数据。
     pub sampler: Sampler,
-    /// Number of mip levels stored in the CPU texture.
+    /// CPU 纹理中存储的 mip 层级数。
     pub mip_levels: u32,
 }
 
-/// Texture metadata store used by `GpuMaterial`.
+/// `GpuMaterial` 使用的纹理元数据存储。
 pub type TextureStore = HashMap<TextureId, GpuTexture>;
 
-/// Renderer-side light registry entry.
+/// 渲染器端的光源注册表条目。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RendererLight {
-    /// Ambient light.
+    /// 环境光。
     Ambient(AmbientLight),
-    /// Directional light.
+    /// 平行光。
     Directional(DirectionalLight),
-    /// Point light.
+    /// 点光源。
     Point(PointLight),
-    /// Spot light.
+    /// 聚光灯。
     Spot(SpotLight),
-    /// Hemisphere gradient light.
+    /// 半球渐变光。
     Hemisphere(HemisphereLight),
-    /// Rectangular area light.
+    /// 矩形面光源。
     Area(AreaLight),
-    /// Spherical-harmonics light probe.
+    /// 球谐光照探针。
     Probe(LightProbe),
 }
 
-/// Visible draw submission generated from a scene node.
+/// 由场景节点生成的可见绘制提交。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DrawSubmission {
-    /// Mesh resource ID.
+    /// 网格资源 ID。
     pub mesh_id: MeshId,
-    /// Material resource ID.
+    /// 材质资源 ID。
     pub material_id: MaterialId,
-    /// Node world transform.
+    /// 节点世界变换。
     pub world_matrix: Mat4,
-    /// World-space bounds used for culling.
+    /// 用于剔除的世界空间范围。
     pub world_aabb: Aabb,
-    /// Distance from camera position to bounds center.
+    /// 相机位置到包围盒中心的距离。
     pub distance_to_camera: f32,
-    /// Whether this draw needs transparent sorting.
+    /// 该绘制是否需要透明排序。
     pub transparent: bool,
-    /// Stable render order.
+    /// 稳定的渲染顺序。
     pub render_order: u32,
 }
 
-/// Renderer-local registration slot for shader-node materials (scenekit
-/// v1.6.0 "Shader Nodes And Node Materials").
+/// 着色器节点材质的渲染器本地注册槽位（scenekit v1.6.0 "Shader Nodes And
+/// Node Materials"）。
 ///
-/// Node materials are not part of [`RendererMaterial`]: `collect_visible_draws`
-/// keeps `material(id)` semantics for the built-in enum while node artifacts
-/// are resolved through the parallel [`GpuScene::node_material`] lookup. The
-/// slot carries the generated WGSL module (pipeline identity) plus the CPU
-/// state packed into the shared material uniform buffer.
+/// 节点材质不属于 [`RendererMaterial`]：`collect_visible_draws` 为内置枚举
+/// 保留 `material(id)` 语义，而节点产物通过并行的 [`GpuScene::node_material`]
+/// 查找来解析。该槽位携带生成的 WGSL 模块（管线标识）以及打包进共享材质
+/// uniform 缓冲区的 CPU 状态。
 #[derive(Clone, Debug)]
 pub struct NodeMaterialSlot {
-    /// FNV-1a hash of the validated node graph; used as `ShaderKind::Custom`
-    /// pipeline identity and node-pipeline cache key.
+    /// 已校验节点图的 FNV-1a 哈希；用作 `ShaderKind::Custom` 管线标识
+    /// 和节点管线缓存键。
     pub shader_hash: u64,
-    /// Generated WGSL module (vertex + fragment stages) for the graph.
+    /// 为该图生成的 WGSL 模块（顶点 + 片元阶段）。
     pub wgsl_source: String,
-    /// Albedo texture resolved through the texture registry; `None` binds the
-    /// default white texture.
+    /// 通过纹理注册表解析的漫反射纹理；`None` 绑定默认的
+    /// 白色纹理。
     pub texture: Option<TextureId>,
-    /// Live base color (linear RGBA).
+    /// 实时基础颜色（线性 RGBA）。
     pub base_color: Color,
-    /// Live emissive color (linear RGB).
+    /// 实时自发光颜色（线性 RGB）。
     pub emissive: Vec3,
-    /// Live metallic factor.
+    /// 实时金属度系数。
     pub metallic: f32,
-    /// Live roughness factor.
+    /// 实时粗糙度系数。
     pub roughness: f32,
-    /// Alpha-test cutoff; negative when alpha testing is disabled.
+    /// alpha 测试截断值；禁用 alpha 测试时为负。
     pub alpha_cutoff: f32,
-    /// Transparency mode; also the transparent-pass sort criterion.
+    /// 透明模式；同时也是透明通道的排序依据。
     pub alpha_mode: AlphaMode,
-    /// Double-sided pipeline bit.
+    /// 双面管线位。
     pub double_sided: bool,
-    /// Renderer feature bits (the node graph bit plus texture/double-sided
-    /// propagation), fed into pipeline roots.
+    /// 渲染器 feature 位（节点图位加上纹理/双面传播），馈入管线根。
     pub feature_bits: u64,
 }
 
 impl NodeMaterialSlot {
-    /// Whether the draw should sort into the transparent pass.
+    /// 该绘制是否应排入透明通道。
     #[inline]
     pub const fn is_transparent(&self) -> bool {
         match self.alpha_mode {
@@ -318,7 +358,7 @@ impl NodeMaterialSlot {
     }
 }
 
-/// Renderer-owned GPU scene resources and CPU metadata.
+/// 渲染器持有的 GPU 场景资源与 CPU 元数据。
 #[derive(Debug, Default)]
 pub struct GpuScene {
     meshes: HashMap<MeshId, GpuMesh>,
@@ -331,13 +371,13 @@ pub struct GpuScene {
 }
 
 impl GpuScene {
-    /// Creates an empty GPU scene registry.
+    /// 创建一个空的 GPU 场景注册表。
     #[inline]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Packs geometry into the renderer interleaved vertex/index layout.
+    /// 将几何体打包为渲染器的交错顶点/索引布局。
     pub fn pack_geometry(geometry: &Geometry) -> Result<PackedGeometry, ValidationError> {
         geometry.validate()?;
         let vertex_count = geometry.positions.len();
@@ -390,7 +430,7 @@ impl GpuScene {
         })
     }
 
-    /// Uploads and stores a mesh.
+    /// 上传并存储一个网格。
     pub fn register_mesh(
         &mut self,
         device: &wgpu::Device,
@@ -422,7 +462,7 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Registers a PBR material.
+    /// 注册一个 PBR 材质。
     pub fn register_pbr_material(
         &mut self,
         material_id: MaterialId,
@@ -431,7 +471,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Pbr(material.clone()))
     }
 
-    /// Registers a physical material.
+    /// 注册一个物理材质。
     pub fn register_physical_material(
         &mut self,
         material_id: MaterialId,
@@ -440,7 +480,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Physical(material.clone()))
     }
 
-    /// Registers an unlit material.
+    /// 注册一个无光照材质。
     pub fn register_unlit_material(
         &mut self,
         material_id: MaterialId,
@@ -449,7 +489,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Unlit(material.clone()))
     }
 
-    /// Registers a Lambert material.
+    /// 注册一个 Lambert 材质。
     pub fn register_lambert_material(
         &mut self,
         material_id: MaterialId,
@@ -458,7 +498,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Lambert(material.clone()))
     }
 
-    /// Registers a toon material.
+    /// 注册一个卡通材质。
     pub fn register_toon_material(
         &mut self,
         material_id: MaterialId,
@@ -467,7 +507,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Toon(material.clone()))
     }
 
-    /// Registers a wireframe preview material.
+    /// 注册一个线框预览材质。
     pub fn register_wireframe_material(
         &mut self,
         material_id: MaterialId,
@@ -476,7 +516,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Wireframe(*material))
     }
 
-    /// Registers a normal visualization material.
+    /// 注册一个法线可视化材质。
     pub fn register_normal_material(
         &mut self,
         material_id: MaterialId,
@@ -485,7 +525,7 @@ impl GpuScene {
         self.register_material(material_id, RendererMaterial::Normal(*material))
     }
 
-    /// Registers a renderer material.
+    /// 注册一个渲染器材质。
     pub fn register_material(
         &mut self,
         material_id: MaterialId,
@@ -498,7 +538,7 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Registers validated 2D texture metadata and sampler state.
+    /// 注册已校验的 2D 纹理元数据与采样器状态。
     pub fn register_texture2d(
         &mut self,
         texture_id: TextureId,
@@ -523,7 +563,7 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Registers validated cube texture metadata and sampler state.
+    /// 注册已校验的立方体贴图纹理元数据与采样器状态。
     pub fn register_texture_cube(
         &mut self,
         texture_id: TextureId,
@@ -548,7 +588,7 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Registers validated 3D texture metadata and sampler state.
+    /// 注册已校验的 3D 纹理元数据与采样器状态。
     pub fn register_texture3d(
         &mut self,
         texture_id: TextureId,
@@ -573,7 +613,7 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Registers a light.
+    /// 注册一个光源。
     pub fn register_light(
         &mut self,
         light_id: LightId,
@@ -586,28 +626,28 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Removes one mesh from the registry.
+    /// 从注册表中移除一个网格。
     #[inline]
     pub fn unregister_mesh(&mut self, mesh_id: MeshId) -> bool {
         self.meshes.remove(&mesh_id).is_some()
     }
 
-    /// Removes one material from the registry.
+    /// 从注册表中移除一个材质。
     #[inline]
     pub fn unregister_material(&mut self, material_id: MaterialId) -> bool {
         self.materials.remove(&material_id).is_some()
     }
 
-    /// Removes one shader-node material slot from the registry.
+    /// 从注册表中移除一个着色器节点材质槽位。
     #[inline]
     pub fn unregister_node_material(&mut self, material_id: MaterialId) -> bool {
         self.shader_nodes.remove(&material_id).is_some()
     }
 
-    /// Registers a validated shader-node material slot.
+    /// 注册一个已校验的着色器节点材质槽位。
     ///
-    /// # Errors
-    /// Returns `InvalidId` when the material id is null.
+    /// # 错误
+    /// 材质 id 为空时返回 `InvalidId`。
     pub fn register_node_material(
         &mut self,
         material_id: MaterialId,
@@ -620,22 +660,22 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Returns the shader-node slot registered under `material_id`.
+    /// 返回以 `material_id` 注册的着色器节点槽位。
     #[inline]
     pub fn node_material(&self, material_id: MaterialId) -> Option<&NodeMaterialSlot> {
         self.shader_nodes.get(&material_id)
     }
 
-    /// Number of registered shader-node materials.
+    /// 已注册着色器节点材质的数量。
     #[inline]
     pub fn node_material_count(&self) -> usize {
         self.shader_nodes.len()
     }
 
-    /// Registers an environment slot (scenekit v1.8.0 `environment` feature).
+    /// 注册一个环境槽位（scenekit v1.8.0 `environment` feature）。
     ///
-    /// # Errors
-    /// Returns `InvalidId` when the material id is null.
+    /// # 错误
+    /// 材质 id 为空时返回 `InvalidId`。
     #[cfg(feature = "environment")]
     pub(crate) fn register_environment(
         &mut self,
@@ -649,52 +689,52 @@ impl GpuScene {
         Ok(())
     }
 
-    /// Returns the environment slot registered under `material_id`.
+    /// 返回以 `material_id` 注册的环境槽位。
     #[cfg(feature = "environment")]
     #[inline]
     pub(crate) fn environment(&self, material_id: MaterialId) -> Option<&EnvironmentSlot> {
         self.environments.get(&material_id)
     }
 
-    /// Number of registered environment slots.
+    /// 已注册环境槽位的数量。
     #[cfg(feature = "environment")]
     #[inline]
     pub fn environment_count(&self) -> usize {
         self.environments.len()
     }
 
-    /// Removes one environment slot from the registry.
+    /// 从注册表中移除一个环境槽位。
     #[cfg(feature = "environment")]
     #[inline]
     pub fn unregister_environment(&mut self, material_id: MaterialId) -> bool {
         self.environments.remove(&material_id).is_some()
     }
 
-    /// Iterates registered environment slots (bind-group rebuilds).
+    /// 迭代已注册的环境槽位（绑定组重建）。
     #[cfg(feature = "environment")]
     pub(crate) fn environments(&self) -> impl Iterator<Item = (&MaterialId, &EnvironmentSlot)> {
         self.environments.iter()
     }
 
-    /// Removes one texture metadata entry from the registry.
+    /// 从注册表中移除一个纹理元数据条目。
     #[inline]
     pub fn unregister_texture(&mut self, texture_id: TextureId) -> bool {
         self.textures.remove(&texture_id).is_some()
     }
 
-    /// Removes one light from the registry.
+    /// 从注册表中移除一个光源。
     #[inline]
     pub fn unregister_light(&mut self, light_id: LightId) -> bool {
         self.lights.remove(&light_id).is_some()
     }
 
-    /// Clears all mesh resources.
+    /// 清除所有网格资源。
     #[inline]
     pub fn clear_meshes(&mut self) {
         self.meshes.clear();
     }
 
-    /// Clears all material resources.
+    /// 清除所有材质资源。
     #[inline]
     pub fn clear_materials(&mut self) {
         self.materials.clear();
@@ -703,67 +743,67 @@ impl GpuScene {
         self.environments.clear();
     }
 
-    /// Clears all texture metadata.
+    /// 清除所有纹理元数据。
     #[inline]
     pub fn clear_textures(&mut self) {
         self.textures.clear();
     }
 
-    /// Clears all light resources.
+    /// 清除所有光源资源。
     #[inline]
     pub fn clear_lights(&mut self) {
         self.lights.clear();
     }
 
-    /// Returns a mesh by ID.
+    /// 按 ID 返回一个网格。
     #[inline]
     pub fn mesh(&self, mesh_id: MeshId) -> Option<&GpuMesh> {
         self.meshes.get(&mesh_id)
     }
 
-    /// Returns a material by ID.
+    /// 按 ID 返回一个材质。
     #[inline]
     pub fn material(&self, material_id: MaterialId) -> Option<&RendererMaterial> {
         self.materials.get(&material_id)
     }
 
-    /// Returns texture metadata by ID.
+    /// 按 ID 返回纹理元数据。
     #[inline]
     pub fn texture(&self, texture_id: TextureId) -> Option<&GpuTexture> {
         self.textures.get(&texture_id)
     }
 
-    /// Returns registered texture metadata.
+    /// 返回已注册的纹理元数据。
     #[inline]
     pub const fn textures(&self) -> &TextureStore {
         &self.textures
     }
 
-    /// Returns registered lights.
+    /// 返回已注册的光源。
     #[inline]
     pub fn lights(&self) -> impl Iterator<Item = (&LightId, &RendererLight)> {
         self.lights.iter()
     }
 
-    /// Returns the number of registered lights.
+    /// 返回已注册光源的数量。
     #[inline]
     pub fn light_count(&self) -> usize {
         self.lights.len()
     }
 
-    /// Returns the number of registered meshes.
+    /// 返回已注册网格的数量。
     #[inline]
     pub fn mesh_count(&self) -> usize {
         self.meshes.len()
     }
 
-    /// Returns the number of registered materials.
+    /// 返回已注册材质的数量。
     #[inline]
     pub fn material_count(&self) -> usize {
         self.materials.len()
     }
 
-    /// Returns approximate GPU bytes used by mesh vertex and index buffers.
+    /// 返回网格顶点与索引缓冲区使用的大致 GPU 字节数。
     #[inline]
     pub fn geometry_memory_bytes(&self) -> u64 {
         self.meshes
@@ -776,7 +816,7 @@ impl GpuScene {
     }
 }
 
-/// Converts scenekit texture format metadata to a wgpu format.
+/// 将 scenekit 纹理格式元数据转换为 wgpu 格式。
 pub const fn to_wgpu_texture_format(format: TextureFormat) -> Option<wgpu::TextureFormat> {
     match format {
         TextureFormat::Rgba8Unorm => Some(wgpu::TextureFormat::Rgba8Unorm),
@@ -792,7 +832,7 @@ pub const fn to_wgpu_texture_format(format: TextureFormat) -> Option<wgpu::Textu
     }
 }
 
-/// Converts sampler filter modes to wgpu filter modes.
+/// 将采样器过滤模式转换为 wgpu 过滤模式。
 pub const fn to_wgpu_filter_mode(filter: FilterMode) -> wgpu::FilterMode {
     match filter {
         FilterMode::Nearest => wgpu::FilterMode::Nearest,
@@ -800,7 +840,7 @@ pub const fn to_wgpu_filter_mode(filter: FilterMode) -> wgpu::FilterMode {
     }
 }
 
-/// Converts sampler address modes to wgpu address modes.
+/// 将采样器地址模式转换为 wgpu 地址模式。
 pub const fn to_wgpu_address_mode(address: AddressMode) -> wgpu::AddressMode {
     match address {
         AddressMode::Repeat => wgpu::AddressMode::Repeat,
@@ -809,7 +849,7 @@ pub const fn to_wgpu_address_mode(address: AddressMode) -> wgpu::AddressMode {
     }
 }
 
-/// Converts optional compare state to wgpu compare state.
+/// 将可选的比较状态转换为 wgpu 比较状态。
 pub const fn to_wgpu_compare(compare: Option<CompareFunction>) -> Option<wgpu::CompareFunction> {
     match compare {
         Some(CompareFunction::Less) => Some(wgpu::CompareFunction::Less),

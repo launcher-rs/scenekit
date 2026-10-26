@@ -4,8 +4,22 @@ struct FrameUniform {
     resolution: vec4<f32>,
 };
 
+// 逐绘制皮肤寻址信息，随 world 一起放在 object uniform 里。
+// 全局皮肤存储按 `*_base` 偏移索引，避免为蒙皮新增第 5 个绑组。
+struct SkinBlock {
+    joint_base: u32,
+    morph_base: u32,
+    weight_base: u32,
+    flags: u32,
+    vertex_count: u32,
+    morph_count: u32,
+    reserved0: u32,
+    reserved1: u32,
+};
+
 struct ObjectUniform {
     world: mat4x4<f32>,
+    skin: SkinBlock,
 };
 
 struct MaterialUniform {
@@ -35,11 +49,26 @@ struct VsOut {
 };
 
 @group(0) @binding(0) var<uniform> frame: FrameUniform;
+// 皮肤存储：所有网格的关节最终矩阵、morph 增量与 morph 权重各占一只只读
+// 存储缓冲，顶点阶段只读满足 WebGPU 对顶点存储缓冲的只读限制。
+@group(0) @binding(1) var<storage, read> skin_joints: array<mat4x4<f32>>;
+@group(0) @binding(2) var<storage, read> skin_morph_deltas: array<vec3<f32>>;
+@group(0) @binding(3) var<storage, read> skin_morph_weights: array<f32>;
 @group(1) @binding(0) var<uniform> object: ObjectUniform;
 @group(2) @binding(0) var<uniform> material: MaterialUniform;
 @group(2) @binding(1) var material_sampler: sampler;
 @group(2) @binding(2) var material_albedo: texture_2d<f32>;
 @group(3) @binding(0) var<uniform> lights: LightUniform;
+
+const SKIN_FLAG_JOINTS: u32 = 1u;
+const SKIN_FLAG_MORPH: u32 = 2u;
+const SKIN_NORMAL_EPSILON: f32 = 0.000001;
+
+/// 长度足够时归一化，否则返回零向量（与 CPU 侧 `Vec3::normalize` 一致）。
+fn normalize_or_zero(value: vec3<f32>) -> vec3<f32> {
+    let magnitude = length(value);
+    return select(vec3<f32>(0.0, 0.0, 0.0), value / magnitude, magnitude > SKIN_NORMAL_EPSILON);
+}
 
 @vertex
 fn vs_main(
@@ -54,6 +83,68 @@ fn vs_main(
     out.position = frame.view_projection * world_position;
     out.color = material.base_color * vec4<f32>(color.rgb, max(color.a, 1.0));
     out.normal = world_normal;
+    out.uv = uv;
+    out.world_position = world_position.xyz;
+    return out;
+}
+
+// 蒙皮/变形变体：与 vs_main 同模块的第二个入口点，由管线按需选择。
+// naga 没有预处理器，所以不能用 #ifdef 复用 vs_main。
+@vertex
+fn vs_main_skinned(
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) color: vec4<f32>,
+    @location(5) joints: vec4<u32>,
+    @location(6) weights: vec4<f32>,
+    @builtin(vertex_index) vertex_index: u32,
+) -> VsOut {
+    var out: VsOut;
+    var local_position = position;
+    var local_normal = normal;
+    let skin = object.skin;
+
+    if ((skin.flags & SKIN_FLAG_MORPH) != 0u) {
+        let stride = skin.vertex_count * 2u;
+        for (var morph: u32 = 0u; morph < skin.morph_count; morph = morph + 1u) {
+            let weight = skin_morph_weights[skin.weight_base + morph];
+            if (weight == 0.0) {
+                continue;
+            }
+            let block = skin.morph_base + morph * stride;
+            local_position = local_position + skin_morph_deltas[block + vertex_index] * weight;
+            local_normal = local_normal
+                + skin_morph_deltas[block + skin.vertex_count + vertex_index] * weight;
+        }
+    }
+
+    var world_position: vec4<f32>;
+    var world_normal: vec3<f32>;
+    if ((skin.flags & SKIN_FLAG_JOINTS) != 0u) {
+        // 关节矩阵已是 world * inverse_bind，因此这里不再乘 object.world，
+        // 与 scenekit_mesh::skin::cpu_skin 的公式保持一致。
+        var blended_position = vec4<f32>(0.0, 0.0, 0.0, 0.0);
+        var blended_normal = vec3<f32>(0.0, 0.0, 0.0);
+        for (var influence: u32 = 0u; influence < 4u; influence = influence + 1u) {
+            let weight = weights[influence];
+            if (weight == 0.0) {
+                continue;
+            }
+            let joint = skin_joints[skin.joint_base + joints[influence]];
+            blended_position = blended_position + joint * vec4<f32>(local_position, 1.0) * weight;
+            blended_normal = blended_normal + (joint * vec4<f32>(local_normal, 0.0)).xyz * weight;
+        }
+        world_position = blended_position;
+        world_normal = blended_normal;
+    } else {
+        world_position = object.world * vec4<f32>(local_position, 1.0);
+        world_normal = (object.world * vec4<f32>(local_normal, 0.0)).xyz;
+    }
+
+    out.position = frame.view_projection * world_position;
+    out.color = material.base_color * vec4<f32>(color.rgb, max(color.a, 1.0));
+    out.normal = normalize_or_zero(world_normal);
     out.uv = uv;
     out.world_position = world_position.xyz;
     return out;

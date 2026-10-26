@@ -2728,6 +2728,7 @@ name = "scenekit-renderer"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "naga",
  "pollster",
  "raw-window-handle",
  "scenekit-camera",

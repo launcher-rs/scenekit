@@ -65,6 +65,7 @@ serde = { workspace = true, optional = true }
 wgpu = { workspace = true }
 
 [dev-dependencies]
+naga = { workspace = true }
 pollster = { workspace = true }
 serde_json = { workspace = true }
 winit = { workspace = true }
@@ -91,3 +92,12 @@ required-features = ["particles"]
 name = "environment_gpu"
 path = "../../tests/environment_gpu.rs"
 required-features = ["environment"]
+
+[[test]]
+name = "skinning"
+path = "../../tests/skinning.rs"
+
+[[test]]
+name = "skin_gpu"
+path = "../../tests/skin_gpu.rs"
+required-features = ["std"]

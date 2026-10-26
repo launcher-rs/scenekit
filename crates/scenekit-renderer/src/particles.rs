@@ -1,26 +1,23 @@
-//! GPU particle support: the billboard draw pipeline, the per-system
-//! instance registry, and the optional compute simulation hook.
+//! GPU 粒子支持：广告牌绘制管线、按系统的实例注册表，以及可选的计算模拟钩子。
 //!
-//! CPU simulation (`scenekit-particles`) stays the source of truth for the
-//! draw path: the host runs `ParticleSystem::update`, then uploads render
-//! items through `Renderer::update_particles`. The compute path is an
-//! alternative where the renderer owns the pool: `register_particle_compute`
-//! seeds a 64-byte pool and `simulate_particles_compute` advances it on the
-//! GPU (gravity + drag + linear lifetime fades + deterministic ring
-//! respawn), writing draw instances straight into the billboard buffer.
+//! CPU 模拟（`scenekit-particles`）始终是绘制路径的事实来源：宿主运行
+//! `ParticleSystem::update`，然后通过 `Renderer::update_particles` 上传渲染项。
+//! 计算路径是一种替代方案，由渲染器持有粒子池：`register_particle_compute`
+//! 播种一个 64 字节的池，`simulate_particles_compute` 在 GPU 上推进它
+//!（重力 + 阻尼 + 线性生命周期淡入淡出 + 确定性环形重生），
+//! 将绘制实例直接写入广告牌缓冲区。
 //!
-//! Both paths share one 64-byte instance record:
+//! 两条路径共用一种 64 字节的实例记录：
 //!
 //! ```text
-//! offset 0:  center.xyz + size (w)        billboard half-extent, world
-//! offset 16: color.rgba                   tint premultiplied on CPU
-//! offset 32: uv_rect (u0, v0, u1, v1)     scenekit UV, v0 = top edge
-//! offset 48: rotation.x (+ pad)           radians around the view axis
+//! offset 0:  center.xyz + size (w)        广告牌半扩展，世界空间
+//! offset 16: color.rgba                   色调在 CPU 上预乘
+//! offset 32: uv_rect (u0, v0, u1, v1)     scenekit UV，v0 = 上边缘
+//! offset 48: rotation.x (+ pad)           绕视轴的弧度
 //! ```
 //!
-//! Rotation collapses to zero when an instance samples a sub-region
-//! (flipbook): rotating a shrunken UV cell would sample outside the cell,
-//! so v1.7.0 renders spin and flipbook strictly one at a time.
+//! 当实例采样子区域（flipbook）时旋转归零：对缩小的 UV 单元做旋转会采样到
+//! 单元之外，因此 v1.7.0 严格一次只渲染旋转或 flipbook 之一。
 
 use std::collections::HashMap;
 
@@ -29,44 +26,43 @@ use scenekit_core::{ParticleSystemId, ValidationError};
 use scenekit_math::Vec3;
 use scenekit_particles::{Particle, ParticleRenderItem};
 
-/// Byte stride of one particle draw instance.
+/// 一个粒子绘制实例的字节步长。
 pub const PARTICLE_INSTANCE_STRIDE: u64 = 64;
 
-/// Byte stride of one GPU compute pool record (four `vec4` fields).
+/// 一个 GPU 计算池记录的字节步长（四个 `vec4` 字段）。
 pub const PARTICLE_POOL_STRIDE: u64 = 64;
 
-/// Workgroup length for the integrate dispatch.
+/// 积分派发的工作组长度。
 const SIM_WORKGROUP: u32 = 64;
 
-/// Upper bound on instances one system can hold; mirrors the CPU pool cap
-/// in `scenekit-particles`.
+/// 单个系统可容纳实例的上限；对应 `scenekit-particles` 中的 CPU 池上限。
 pub const PARTICLE_DRAW_LIMIT: u32 = 1 << 18;
 
-/// Identity UV rect sampling a whole texture.
+/// 采样整张纹理的单位 UV 矩形。
 pub const FULL_UV_RECT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 
-/// Buffer usage shared between the CPU draw path and compute output.
+/// CPU 绘制路径与计算输出共用的缓冲区用途。
 #[allow(dead_code)]
 fn particle_buffer_usage() -> wgpu::BufferUsages {
     wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE
 }
 
-/// One 64-byte draw instance.
+/// 一个 64 字节的绘制实例。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct ParticleInstanceUniform {
-    /// World-space center + billboard half-extent.
+    /// 世界空间中心 + 广告牌半扩展。
     pub center_size: [f32; 4],
-    /// Linear rgba tint (material tint × instance color).
+    /// 线性 rgba 色调（材质色调 × 实例颜色）。
     pub color: [f32; 4],
-    /// Flipbook cell `[u0, v0, u1, v1]`, full rect without a grid.
+    /// flipbook 单元 `[u0, v0, u1, v1]`，无网格时为完整矩形。
     pub uv_rect: [f32; 4],
-    /// Rotation around the view axis + padding.
+    /// 绕视轴的旋转 + 填充。
     pub rotation_pad: [f32; 4],
 }
 
 impl ParticleInstanceUniform {
-    /// Packs one render item, premultiplying `tint` into the color.
+    /// 打包一个渲染项，将 `tint` 预乘进颜色。
     #[must_use]
     pub fn pack(item: &ParticleRenderItem, tint: [f32; 4]) -> Self {
         let flipbooked = item.uv_rect != FULL_UV_RECT;
@@ -90,20 +86,20 @@ impl ParticleInstanceUniform {
     }
 }
 
-/// Per-frame billboard basis block fed to the render path.
+/// 馈入渲染路径的每帧广告牌基向量块。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct ParticleParamsUniform {
-    /// Camera right basis in world space (xyz, w unused).
+    /// 世界空间中的相机右向基向量（xyz，w 未使用）。
     pub camera_right: [f32; 4],
-    /// Camera up basis in world space (xyz, w unused).
+    /// 世界空间中的相机上向基向量（xyz，w 未使用）。
     pub camera_up: [f32; 4],
-    /// `(elapsed, aspect, dt, frame_index)`.
+    /// `(elapsed, aspect, dt, frame_index)`。
     pub misc: [f32; 4],
 }
 
 impl ParticleParamsUniform {
-    /// Derives the camera-facing basis from a look-at camera.
+    /// 从一个 look-at 相机导出朝向相机的基向量。
     #[must_use]
     pub fn from_camera_basis(
         position: Vec3,
@@ -134,22 +130,22 @@ impl ParticleParamsUniform {
     }
 }
 
-/// One 64-byte GPU compute pool record.
+/// 一个 64 字节的 GPU 计算池记录。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
 pub struct PoolItemUniform {
-    /// World-space position + age.
+    /// 世界空间位置 + 年龄。
     pub pos_age: [f32; 4],
-    /// Velocity + lifetime.
+    /// 速度 + 生命周期。
     pub vel_life: [f32; 4],
-    /// Linear rgba color.
+    /// 线性 rgba 颜色。
     pub color: [f32; 4],
-    /// Size + rotation + padding.
+    /// 尺寸 + 旋转 + 填充。
     pub misc: [f32; 4],
 }
 
 impl PoolItemUniform {
-    /// Seeds a pool record from a CPU-simulated particle.
+    /// 从一个 CPU 模拟的粒子播种一条池记录。
     #[must_use]
     pub fn from_particle(particle: &Particle) -> Self {
         Self {
@@ -171,25 +167,25 @@ impl PoolItemUniform {
     }
 }
 
-/// Tunables for the GPU compute simulation, one system at a time.
+/// GPU 计算模拟的可调参数，一次一个系统。
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
 pub struct ParticleComputeParams {
-    /// Gravity + `dt` in `w` (seconds).
+    /// 重力，`w` 中放 `dt`（秒）。
     pub gravity_dt: [f32; 4],
-    /// Birth color.
+    /// 出生颜色。
     pub color_from: [f32; 4],
-    /// Death color.
+    /// 死亡颜色。
     pub color_to: [f32; 4],
-    /// `(drag, spawn_budget, hash_seed, size_from)`.
+    /// `(drag, spawn_budget, hash_seed, size_from)`。
     pub knobs: [f32; 4],
-    /// `(size_to, lifetime_min, lifetime_max, speed_from)`.
+    /// `(size_to, lifetime_min, lifetime_max, speed_from)`。
     pub fade: [f32; 4],
-    /// Default instance UV rect.
+    /// 默认实例 UV 矩形。
     pub uv_rect: [f32; 4],
-    /// Spawn origin + `speed_to` in `w`.
+    /// 出生原点，`w` 中放 `speed_to`。
     pub origin: [f32; 4],
-    /// Spawn direction (normalized), `w` unused.
+    /// 出生方向（归一化），`w` 未使用。
     pub direction: [f32; 4],
 }
 
@@ -209,14 +205,14 @@ impl Default for ParticleComputeParams {
 }
 
 impl ParticleComputeParams {
-    /// Returns params with a new `dt` for this simulation step.
+    /// 返回为本次模拟步设置新 `dt` 的参数。
     #[must_use]
     pub const fn with_dt(mut self, dt: f32) -> Self {
         self.gravity_dt[3] = dt;
         self
     }
 
-    /// Sets how many dead slots the respawn pass may claim this step.
+    /// 设置重生通道本步可领取多少死亡槽位。
     #[must_use]
     pub const fn with_spawn_budget(mut self, budget: u32) -> Self {
         self.knobs[1] = budget as f32;
@@ -224,12 +220,12 @@ impl ParticleComputeParams {
     }
 }
 
-/// Sprite binding state of one slot; the bind group object rides along.
+/// 一个槽位的精灵绑定状态；同时携带绑定组对象。
 #[derive(Debug)]
 pub(crate) enum SpriteGroup {
-    /// White 1x1 fallback.
+    /// 1x1 白色回退。
     Fallback(wgpu::BindGroup),
-    /// A registered texture's view/sampler pair.
+    /// 已注册纹理的视图/采样器配对。
     Texture(wgpu::BindGroup),
 }
 
@@ -243,7 +239,7 @@ impl SpriteGroup {
 
 pub(crate) struct ComputeSlot {
     pool: wgpu::Buffer,
-    /// Persistent ring cursor for the respawn window (u32).
+    /// 重生窗口的持久环形游标（u32）。
     ring: wgpu::Buffer,
     params: wgpu::Buffer,
     group: wgpu::BindGroup,
@@ -258,32 +254,32 @@ pub(crate) struct DrawSlot {
     compute: Option<ComputeSlot>,
 }
 
-/// Per-system particle registry owned by the renderer.
+/// 渲染器持有的按系统粒子注册表。
 #[derive(Default)]
 pub struct ParticleRegistry {
     slots: HashMap<ParticleSystemId, DrawSlot>,
 }
 
 impl ParticleRegistry {
-    /// Creates an empty registry.
+    /// 创建一个空注册表。
     pub fn new() -> Self {
         Self {
             slots: HashMap::new(),
         }
     }
 
-    /// Registered system count.
+    /// 已注册系统数量。
     pub fn len(&self) -> usize {
         self.slots.len()
     }
 
-    /// Whether any system is registered.
+    /// 是否注册了任何系统。
     pub fn is_empty(&self) -> bool {
         self.slots.is_empty()
     }
 
-    /// Total draw instances across systems; compute systems draw the whole
-    /// pool (dead lanes carry zero size and vanish in rasterization).
+    /// 所有系统的绘制实例总数；计算系统会绘制整个池（死亡槽位尺寸为零，
+    /// 在光栅化时消失）。
     pub fn instance_count(&self) -> u32 {
         self.slots
             .values()
@@ -308,8 +304,7 @@ impl ParticleRegistry {
         self.slots.insert(system_id, slot);
     }
 
-    /// Deterministic register order (ascending system id) used when
-    /// encoding draws.
+    /// 编码绘制时使用的确定性注册顺序（按系统 id 升序）。
     pub(crate) fn sorted(&self) -> Vec<(ParticleSystemId, &DrawSlot)> {
         let mut pairs: Vec<(ParticleSystemId, &DrawSlot)> =
             self.slots.iter().map(|(id, slot)| (*id, slot)).collect();
@@ -318,7 +313,7 @@ impl ParticleRegistry {
     }
 }
 
-/// Everything GPU-owned for the particle subsystem.
+/// 粒子子系统全部由 GPU 持有的资源。
 pub(crate) struct ParticleResources {
     sprite_layout: wgpu::BindGroupLayout,
     registry: ParticleRegistry,
@@ -334,10 +329,10 @@ pub(crate) struct ParticleResources {
 }
 
 impl ParticleResources {
-    /// Creates pipelines, layouts, and the white fallback sprite.
+    /// 创建管线、布局以及白色回退精灵。
     ///
-    /// `frame_buffer` is the renderer's shared frame uniform buffer, bound
-    /// at group 0 slot 0 so camera state stays in one place across passes.
+    /// `frame_buffer` 是渲染器共享的帧 uniform 缓冲区，绑定在 group 0 的
+    /// 槽位 0，使相机状态在各通道间集中于一处。
     pub fn new(
         device: &wgpu::Device,
         color_format: wgpu::TextureFormat,
@@ -558,7 +553,7 @@ impl ParticleResources {
         }
     }
 
-    /// Builds the sprite bind group for a registered texture resource.
+    /// 为已注册纹理资源构建精灵绑定组。
     pub(crate) fn texture_group(
         &self,
         device: &wgpu::Device,
@@ -581,12 +576,12 @@ impl ParticleResources {
         })
     }
 
-    /// Builds the white fallback sprite group.
+    /// 构建白色回退精灵组。
     pub(crate) fn fallback_group(&self, device: &wgpu::Device) -> wgpu::BindGroup {
         self.texture_group(device, &self.fallback_sampler, &self.fallback_view)
     }
 
-    /// Writes the per-frame camera basis block; called once per frame.
+    /// 写入每帧相机基向量块；每帧调用一次。
     pub(crate) fn write_params(&mut self, queue: &wgpu::Queue, params: &ParticleParamsUniform) {
         queue.write_buffer(
             &self.params_buffer,
@@ -595,8 +590,7 @@ impl ParticleResources {
         );
     }
 
-    /// Binds and draws every live particle system; returns instance draw
-    /// count for stats.
+    /// 绑定并绘制每个活动粒子系统；返回用于统计的实例绘制数量。
     pub(crate) fn encode_frame(&self, pass: &mut wgpu::RenderPass<'_>) -> u32 {
         let mut drawn = 0_u32;
         for (_, slot) in self.registry.sorted() {
@@ -624,15 +618,14 @@ impl ParticleResources {
 
 // Registry service helpers (called from Renderer methods).
 
-/// Device/queue pair bundle keeping signatures under the argument lint cap.
+/// 设备/队列配对打包，使签名不超过参数数量检查上限。
 pub(crate) struct GpuIo<'a> {
     pub(crate) device: &'a wgpu::Device,
     pub(crate) queue: &'a wgpu::Queue,
 }
 
 impl ParticleResources {
-    /// Installs (or merges over) a CPU-driven draw slot and uploads the
-    /// instance bytes.
+    /// 安装（或就地覆盖合并）一个 CPU 驱动的绘制槽位并上传实例字节。
     pub(crate) fn store_draw_slot(
         &mut self,
         gpu: &GpuIo<'_>,
@@ -689,7 +682,7 @@ impl ParticleResources {
         Ok(())
     }
 
-    /// Installs a compute-owned slot seeded from a CPU pool snapshot.
+    /// 安装一个由 CPU 池快照播种的计算持有槽位。
     pub(crate) fn store_compute_slot(
         &mut self,
         gpu: &GpuIo<'_>,
@@ -814,7 +807,7 @@ impl ParticleResources {
         Ok(())
     }
 
-    /// Byte copies of the GPU compute pool for inspection and tests.
+    /// 供检查与测试使用的 GPU 计算池字节拷贝。
     pub(crate) fn read_pool(
         &self,
         device: &wgpu::Device,
@@ -868,8 +861,8 @@ impl ParticleResources {
 
     /// Reads the respawn ring cursor (`u32`) of a compute-owned slot.
     ///
-    /// Exists for verification (tests, editors) — the simulation never needs
-    /// a CPU copy of the cursor.
+    /// 只为校验而存在（测试、编辑器）——模拟本身从不需要
+    /// 游标的 CPU 副本。
     pub(crate) fn read_ring(
         &self,
         device: &wgpu::Device,
@@ -915,7 +908,7 @@ impl ParticleResources {
         Ok(())
     }
 
-    /// Dispatches the integrate and ring-respawn passes for one system.
+    /// 为一个系统派发积分与环形重生两趟计算。
     pub(crate) fn encode_simulation(
         &self,
         queue: &wgpu::Queue,
@@ -945,13 +938,13 @@ impl ParticleResources {
         Ok(())
     }
 
-    /// Removes a system; returns whether it existed.
+    /// 注销一个系统；返回它此前是否存在。
     pub(crate) fn remove(&mut self, system_id: ParticleSystemId) -> bool {
         self.registry.take(system_id).is_some()
     }
 }
 
-/// Creates one billboard render pipeline in the given blend mode.
+/// 按给定混合模式创建一条公告板渲染管线。
 fn particle_pipeline(
     device: &wgpu::Device,
     label: &'static str,

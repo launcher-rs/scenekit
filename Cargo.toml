@@ -80,6 +80,8 @@ image = { version = "0.25.10", default-features = false }
 js-sys = { version = "0.3" }
 ktx2 = { version = "0.4.0", default-features = false }
 libm = { version = "0.2" }
+# 仅用于测试：把 WGSL 源码直接喂给 naga 前端做编译断言。
+naga = { version = "30", features = ["wgsl-in"] }
 pollster = { version = "0.4" }
 raw-window-handle = { version = "0.6" }
 reqwest = { version = "0.12", default-features = false }

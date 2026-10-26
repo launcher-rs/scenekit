@@ -44,9 +44,59 @@ struct FrameUniform {
 }
 
 #[repr(C)]
+#[derive(
+    Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable,
+)]
+struct SkinBlock {
+    joint_base: u32,
+    morph_base: u32,
+    weight_base: u32,
+    flags: u32,
+    vertex_count: u32,
+    morph_count: u32,
+    reserved0: u32,
+    reserved1: u32,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 struct ObjectUniform {
     world: [[f32; 4]; 4],
+    skin: SkinBlock,
+}
+
+impl SkinBlock {
+    /// 由注册表槽位构建逐绘制的皮肤寻址块。
+    const fn from_slot(slot: crate::skinning::SkinSlot) -> Self {
+        Self {
+            joint_base: slot.joint_base,
+            morph_base: slot.morph_base,
+            weight_base: slot.weight_base,
+            flags: slot.flags(),
+            vertex_count: slot.vertex_count,
+            morph_count: slot.morph_count,
+            reserved0: 0,
+            reserved1: 0,
+        }
+    }
+}
+
+/// 网格顶点/片元着色器源码，含 `vs_main` 与 `vs_main_skinned` 两个入口点。
+///
+/// 公开出来是为了让无 GPU 的测试能直接把同一份源码喂给 naga 做编译断言。
+pub const MESH_COLOR_WGSL: &str = include_str!("shaders/mesh_color.wgsl");
+
+/// 网格绘制使用的顶点管线变体。
+///
+/// naga 没有预处理器，蒙皮变体是 `mesh_color.wgsl` 里的第二个入口点
+///（`vs_main_skinned`），所以按变体缓存管线，而不是拼接源码或扩展
+/// `RendererPipelineKey`（它的 5 参构造函数是公开 API）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum SkinMode {
+    /// 静态顶点管线（`vs_main`）。
+    Plain,
+    /// 蒙皮/形变顶点管线（`vs_main_skinned`）。
+    Skinned,
 }
 
 #[repr(C)]
@@ -90,7 +140,7 @@ struct TextureGpuResource {
     byte_len: u64,
 }
 
-/// Culled mesh sections plus environment draws, ready for encoding.
+/// 剔除后的网格分段加上环境绘制，等待编码。
 type PreparedDraws = (
     Vec<crate::DrawSubmission>,
     Vec<crate::DrawSubmission>,
@@ -98,7 +148,7 @@ type PreparedDraws = (
     FrameStats,
 );
 
-/// Sorted draw sections for one encoded frame.
+/// 一帧编码所用的已排序绘制分段。
 struct RenderZones<'a> {
     opaque: &'a [crate::DrawSubmission],
     transparent: &'a [crate::DrawSubmission],
@@ -119,6 +169,7 @@ pub(crate) struct UniformResources {
     object_bind_group: wgpu::BindGroup,
     material_bind_group: wgpu::BindGroup,
     light_bind_group: wgpu::BindGroup,
+    pub(crate) skin: crate::skinning::SkinStorage,
     object_stride: u64,
     material_stride: u64,
     draw_capacity: usize,
@@ -135,8 +186,8 @@ pub(crate) struct UniformResources {
 }
 
 impl UniformResources {
-    /// Shares the frame uniform buffer with secondary bind groups (the
-    /// particle group 0 binds it at slot 0 next to the params block).
+    /// 与次级绑组共用 frame uniform 缓冲（粒子 group 0 把参数块绑在
+    /// 紧邻的 0 号槽位）。
     #[cfg(feature = "particles")]
     pub(crate) fn frame_buffer(&self) -> &wgpu::Buffer {
         &self.frame_buffer
@@ -146,14 +197,8 @@ impl UniformResources {
         let object_stride = aligned_uniform_size::<ObjectUniform>();
         let material_stride = aligned_uniform_size::<MaterialUniform>();
         let draw_capacity = 256;
-        let frame_layout = uniform_layout(
-            device,
-            "scenekit.frame.layout",
-            // Fragment stages read the camera position (sky/water view
-            // vectors, scenekit v1.8 environment shaders).
-            wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
-            false,
-        );
+        let frame_layout = frame_layout(device);
+        let skin = crate::skinning::SkinStorage::new(device);
         let object_layout = uniform_layout(
             device,
             "scenekit.object.layout",
@@ -187,9 +232,8 @@ impl UniformResources {
             "scenekit.light.uniform",
             core::mem::size_of::<LightUniform>(),
         );
-        let frame_bind_group = uniform_bind_group(
+        let frame_bind_group = skin.frame_bind_group(
             device,
-            "scenekit.frame.bind_group",
             &frame_layout,
             &frame_buffer,
             core::mem::size_of::<FrameUniform>(),
@@ -250,6 +294,7 @@ impl UniformResources {
             object_bind_group,
             material_bind_group,
             light_bind_group,
+            skin,
             object_stride,
             material_stride,
             draw_capacity,
@@ -266,8 +311,29 @@ impl UniformResources {
         }
     }
 
-    /// Environment belt capacity growth (scenekit v1.8 `environment`
-    /// feature); returns whether bind groups must be rebuilt.
+    /// 扩容皮肤存储并在真的重建缓冲时刷新 group 0 绑组。
+    ///
+    /// 绑组直接引用三只存储缓冲，所以扩容后必须重建，否则绘制仍绑定旧缓冲；
+    /// 返回是否重建，调用方据此决定是否重新上传 morph 增量。
+    fn ensure_skin_capacity(
+        &mut self,
+        device: &wgpu::Device,
+        demand: crate::skinning::SkinDemand,
+    ) -> bool {
+        if self.skin.grow(device, demand) {
+            self.frame_bind_group = self.skin.frame_bind_group(
+                device,
+                &self.frame_layout,
+                &self.frame_buffer,
+                core::mem::size_of::<FrameUniform>(),
+            );
+            return true;
+        }
+        false
+    }
+
+    /// 环境带（belt）容量扩容（scenekit v1.8 `environment` 特性），
+    /// 返回是否必须重建绑组。
     #[cfg(feature = "environment")]
     fn ensure_environment_capacity(&mut self, device: &wgpu::Device, needed: usize) -> bool {
         if needed <= self.environment_capacity {
@@ -282,25 +348,25 @@ impl UniformResources {
         true
     }
 
-    /// The environment uniform belt buffer.
+    /// 环境 uniform 带缓冲。
     #[cfg(feature = "environment")]
     pub(crate) fn environment_buffer(&self) -> &wgpu::Buffer {
         &self.environment_buffer
     }
 
-    /// The environment bind-group layout.
+    /// 环境绑组布局。
     #[cfg(feature = "environment")]
     pub(crate) fn environment_layout(&self) -> &wgpu::BindGroupLayout {
         &self.environment_layout
     }
 
-    /// The shared linear-clamp environment sampler.
+    /// 共用的线性/clamp 环境采样器。
     #[cfg(feature = "environment")]
     pub(crate) fn environment_sampler(&self) -> &wgpu::Sampler {
         &self.environment_sampler
     }
 
-    /// Aligned stride of one environment uniform belt slot.
+    /// 环境 uniform 带单个槽位的对齐步幅。
     #[cfg(feature = "environment")]
     pub(crate) fn environment_stride(&self) -> u64 {
         self.environment_stride
@@ -351,7 +417,10 @@ pub struct Renderer {
     config: RendererConfig,
     target_mode: RenderTargetMode,
     pipeline_cache: PipelineCache,
-    draw_pipeline: wgpu::RenderPipeline,
+    /// 按 `SkinMode` 缓存的网格管线：静态与蒙皮/形变两个入口点变体。
+    draw_pipelines: HashMap<SkinMode, wgpu::RenderPipeline>,
+    /// 每网格的第二顶点缓冲（`SkinVertex`），仅在注册了皮肤属性时存在。
+    skin_vertex_buffers: HashMap<MeshId, wgpu::Buffer>,
     uniforms: UniformResources,
     gpu_scene: GpuScene,
     texture_resources: HashMap<TextureId, TextureGpuResource>,
@@ -361,6 +430,8 @@ pub struct Renderer {
     shadow_maps: ShadowMapAtlas,
     /// v1.4.0 GPU 蒙皮 + 变形上传注册表。
     skinning: crate::skinning::GpuSkinningRegistry,
+    /// 最近一次上传 morph 增量时的注册表版本号。
+    skin_delta_revision: u64,
     #[cfg(feature = "post")]
     post_stack: Option<scenekit_post::PostStack>,
     #[cfg(feature = "post")]
@@ -368,28 +439,27 @@ pub struct Renderer {
     frame_index: u64,
     editor_buffers: Option<EditorBuffers>,
     editor_pick_requests: u64,
-    /// Seconds since renderer creation; node shaders read it through
-    /// `frame.resolution.z`.
+    /// 自渲染器创建以来的秒数；节点着色器通过 `frame.resolution.z` 读取。
     started_at: Instant,
-    /// Node-material pipelines keyed by graph hash for the current target.
+    /// 按图哈希缓存的节点材质管线，键随当前渲染目标而变。
     #[cfg(feature = "nodes")]
     node_pipelines: HashMap<u64, wgpu::RenderPipeline>,
-    /// Color format the node-pipeline cache is valid for.
+    /// 节点管线缓存所对应的颜色格式。
     #[cfg(feature = "nodes")]
     node_pipeline_format: wgpu::TextureFormat,
-    /// v1.7.0 GPU particle subsystem (draw + optional compute).
+    /// GPU 粒子子系统（绘制 + 可选计算）。
     #[cfg(feature = "particles")]
     particles: crate::particles::ParticleResources,
-    /// v1.8.0 environment pipelines keyed by shader kind.
+    /// 按着色器类型缓存的环境管线。
     #[cfg(feature = "environment")]
     environment_pipelines: HashMap<EnvironmentShaderKind, wgpu::RenderPipeline>,
-    /// Color format the environment-pipeline cache is valid for.
+    /// 环境管线缓存所对应的颜色格式。
     #[cfg(feature = "environment")]
     environment_pipeline_format: wgpu::TextureFormat,
-    /// Bind groups per registered environment material id.
+    /// 每个已注册环境材质 id 对应的绑组。
     #[cfg(feature = "environment")]
     environment_bind_groups: HashMap<scenekit_core::MaterialId, wgpu::BindGroup>,
-    /// Whether texture/belt changes require a bind-group rebuild pass.
+    /// 纹理/带变更是否要求重跑一次绑组重建。
     #[cfg(feature = "environment")]
     environment_bind_groups_dirty: bool,
 }
@@ -415,7 +485,7 @@ impl Renderer {
         let (adapter, device, queue) = request_device(&instance, None).await?;
         let color_format = config.preferred_color_format();
         let uniforms = UniformResources::new(&device);
-        let draw_pipeline = create_draw_pipeline(&device, color_format, &uniforms);
+        let draw_pipelines = create_draw_pipelines(&device, color_format, &uniforms);
         #[cfg(feature = "particles")]
         let particles = crate::particles::ParticleResources::new(
             &device,
@@ -445,7 +515,8 @@ impl Renderer {
             config,
             target_mode: RenderTargetMode::Headless,
             pipeline_cache: PipelineCache::new(),
-            draw_pipeline,
+            draw_pipelines,
+            skin_vertex_buffers: HashMap::new(),
             uniforms,
             gpu_scene: GpuScene::new(),
             texture_resources: HashMap::new(),
@@ -454,6 +525,7 @@ impl Renderer {
             gbuffer,
             shadow_maps,
             skinning: crate::skinning::GpuSkinningRegistry::new(),
+            skin_delta_revision: 0,
             #[cfg(feature = "post")]
             post_stack: None,
             #[cfg(feature = "post")]
@@ -487,7 +559,7 @@ impl Renderer {
         let (adapter, device, queue) = request_device(&instance, Some(&surface)).await?;
         let surface_config = configure_surface(&surface, &adapter, &device, &config);
         let uniforms = UniformResources::new(&device);
-        let draw_pipeline = create_draw_pipeline(&device, surface_config.format, &uniforms);
+        let draw_pipelines = create_draw_pipelines(&device, surface_config.format, &uniforms);
         #[cfg(feature = "particles")]
         let particles = crate::particles::ParticleResources::new(
             &device,
@@ -511,7 +583,8 @@ impl Renderer {
             config,
             target_mode: RenderTargetMode::Surface,
             pipeline_cache: PipelineCache::new(),
-            draw_pipeline,
+            draw_pipelines,
+            skin_vertex_buffers: HashMap::new(),
             uniforms,
             gpu_scene: GpuScene::new(),
             texture_resources: HashMap::new(),
@@ -520,6 +593,7 @@ impl Renderer {
             gbuffer,
             shadow_maps,
             skinning: crate::skinning::GpuSkinningRegistry::new(),
+            skin_delta_revision: 0,
             #[cfg(feature = "post")]
             post_stack: None,
             #[cfg(feature = "post")]
@@ -561,8 +635,8 @@ impl Renderer {
         if let Some(surface) = &self.surface {
             let surface_config =
                 configure_surface(surface, &self.adapter, &self.device, &self.config);
-            self.draw_pipeline =
-                create_draw_pipeline(&self.device, surface_config.format, &self.uniforms);
+            self.draw_pipelines =
+                create_draw_pipelines(&self.device, surface_config.format, &self.uniforms);
             #[cfg(feature = "nodes")]
             {
                 self.node_pipelines.clear();
@@ -875,7 +949,12 @@ impl Renderer {
     /// 从渲染器拥有的资源中移除网格。
     #[inline]
     pub fn unregister_mesh(&mut self, mesh_id: MeshId) -> bool {
-        self.gpu_scene.unregister_mesh(mesh_id)
+        let removed = self.gpu_scene.unregister_mesh(mesh_id);
+        if removed {
+            self.skin_vertex_buffers.remove(&mesh_id);
+            self.skinning.unregister_mesh(mesh_id);
+        }
+        removed
     }
 
     /// 从渲染器拥有的资源中移除材质。
@@ -932,6 +1011,146 @@ impl Renderer {
     #[inline]
     pub fn unregister_morph(&mut self, mesh_id: MeshId) -> bool {
         self.skinning.unregister_morph(mesh_id)
+    }
+
+    /// 注册（或替换）`mesh_id` 的每顶点蒙皮属性。
+    ///
+    /// 顶点数取自已注册的 GPU 网格，属性长度不匹配时返回 `false` 且不改动产
+    /// 线选择。成功后蒙皮顶点管线会多绑一个 `SkinVertex` 缓冲槽。
+    pub fn register_mesh_skinning(
+        &mut self,
+        mesh_id: MeshId,
+        attributes: &scenekit_mesh::SkinningAttributes,
+    ) -> bool {
+        let Some(vertex_count) = self.mesh_vertex_count(mesh_id) else {
+            return false;
+        };
+        if !self
+            .skinning
+            .register_skin_attributes(mesh_id, vertex_count, attributes.clone())
+        {
+            return false;
+        }
+        let vertices = crate::gpu_scene::SkinVertex::from_attributes(attributes);
+        self.upload_skin_vertices(mesh_id, &vertices);
+        true
+    }
+
+    /// 返回 `mesh_id` 是否已注册蒙皮属性。
+    #[inline]
+    pub fn has_mesh_skinning(&self, mesh_id: MeshId) -> bool {
+        self.skinning.skin_attributes(mesh_id).is_some()
+    }
+
+    /// 注册（或替换）`mesh_id` 的 morph 目标增量。
+    ///
+    /// 只上传增量，权重仍由 [`Renderer::register_morph_targets`] 与
+    /// [`Renderer::update_morph_weights`] 逐帧驱动。没有蒙皮属性的网格也会得
+    /// 到一份置零的第二顶点缓冲，因为蒙皮入口点声明了关节属性。
+    pub fn register_morph_geometry(
+        &mut self,
+        mesh_id: MeshId,
+        targets: &[scenekit_mesh::MorphTarget],
+    ) -> bool {
+        let Some(vertex_count) = self.mesh_vertex_count(mesh_id) else {
+            return false;
+        };
+        let uploaded = self
+            .skinning
+            .register_morph_geometry(mesh_id, vertex_count, targets);
+        self.ensure_skin_vertices(mesh_id, vertex_count);
+        uploaded
+    }
+
+    /// 注销 `mesh_id` 的 morph 增量与第二顶点缓冲。
+    pub fn unregister_morph_geometry(&mut self, mesh_id: MeshId) -> bool {
+        let removed = self.skinning.unregister_morph_geometry(mesh_id);
+        self.skin_vertex_buffers.remove(&mesh_id);
+        removed
+    }
+
+    /// 返回 `mesh_id` 是否已注册 morph 增量。
+    #[inline]
+    pub fn has_morph_geometry(&self, mesh_id: MeshId) -> bool {
+        self.skinning.has_morph_geometry(mesh_id)
+    }
+
+    fn mesh_vertex_count(&self, mesh_id: MeshId) -> Option<u32> {
+        self.gpu_scene
+            .mesh(mesh_id)
+            .map(|mesh| mesh.packed().vertices.len() as u32)
+    }
+
+    /// 保证 `mesh_id` 有可用的第二顶点缓冲；已有缓冲时不重复上传。
+    ///
+    /// morph-only 网格（VRM 表情）没有蒙皮属性，但蒙皮入口点声明了
+    /// `@location(5/6)`，所以这里补一份全零缓冲：关节混合被 `flags` 关掉，
+    /// 零权重不会参与计算。
+    fn ensure_skin_vertices(&mut self, mesh_id: MeshId, vertex_count: u32) {
+        if vertex_count == 0 {
+            return;
+        }
+        let expected = vertex_count as usize * core::mem::size_of::<crate::gpu_scene::SkinVertex>();
+        if self
+            .skin_vertex_buffers
+            .get(&mesh_id)
+            .is_some_and(|buffer| buffer.size() as usize == expected)
+        {
+            return;
+        }
+        let zeros = vec![
+            <crate::gpu_scene::SkinVertex as bytemuck::Zeroable>::zeroed();
+            vertex_count as usize
+        ];
+        self.upload_skin_vertices(mesh_id, &zeros);
+    }
+
+    fn upload_skin_vertices(&mut self, mesh_id: MeshId, vertices: &[crate::gpu_scene::SkinVertex]) {
+        if vertices.is_empty() {
+            self.skin_vertex_buffers.remove(&mesh_id);
+            return;
+        }
+        let buffer = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scenekit.skin.vertices"),
+            size: core::mem::size_of_val(vertices) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        self.queue
+            .write_buffer(&buffer, 0, bytemuck::cast_slice(vertices));
+        self.skin_vertex_buffers.insert(mesh_id, buffer);
+    }
+
+    /// 把注册表里的皮肤数据铺进全局存储缓冲，并刷新绑组。
+    ///
+    /// 关节矩阵与 morph 权重每帧重写（蒙皮与表情本来就是逐帧变化的），增量
+    /// 只在注册表版本号推进或存储缓冲重建时重写。
+    fn upload_skin_storage(&mut self) {
+        let demand = self.skinning.demand();
+        if demand.is_empty() {
+            return;
+        }
+        let rebuilt = self
+            .uniforms
+            .ensure_skin_capacity(&self.device, demand);
+        let joints = self.skinning.pack_joints();
+        self.uniforms.skin.write_joints(&self.queue, &joints);
+        let weights = self.skinning.pack_morph_weights();
+        self.uniforms.skin.write_weights(&self.queue, &weights);
+        let revision = self.skinning.revision();
+        if rebuilt || self.skin_delta_revision != revision {
+            let deltas = self.skinning.pack_morph_deltas();
+            self.uniforms.skin.write_deltas(&self.queue, &deltas);
+            self.skin_delta_revision = revision;
+        }
+    }
+
+    /// 返回 `mesh_id` 的逐绘制皮肤寻址块（未注册时是全零块）。
+    fn skin_block(&self, mesh_id: MeshId) -> SkinBlock {
+        self.skinning
+            .slot(mesh_id)
+            .map(SkinBlock::from_slot)
+            .unwrap_or_default()
     }
 
     /// 注册（或替换）一个粒子系统槽位（scenekit v1.7.0，feature `particles`）。
@@ -1465,11 +1684,22 @@ impl Renderer {
     ///
     /// 这用于冒烟测试和工具，不适用于每帧游戏逻辑回读。
     pub fn read_headless_pixel(&self) -> Result<[u8; 4], ScenixError> {
+        self.read_headless_pixel_at(0, 0)
+    }
+
+    /// 从无头渲染目标读取 `(x, y)` 处的像素。
+    ///
+    /// 蒙皮/形变的 GPU 断言要比较同一个物体在位移前后的两个采样点，因此回读
+    /// 必须能指定坐标。越界时返回 `InvalidState`。
+    pub fn read_headless_pixel_at(&self, x: u32, y: u32) -> Result<[u8; 4], ScenixError> {
         let offscreen = self
             .offscreen
             .as_ref()
             .ok_or(ScenixError::Gpu(GpuError::Unsupported))?;
-        read_target_pixel(&self.device, &self.queue, offscreen, 0, 0)
+        if x >= self.config.width || y >= self.config.height {
+            return Err(ScenixError::Validation(ValidationError::InvalidState));
+        }
+        read_target_pixel(&self.device, &self.queue, offscreen, x, y)
     }
 
     fn prepare_draws(
@@ -1754,6 +1984,7 @@ impl Renderer {
         if self.environment_bind_groups_dirty {
             self.rebuild_environment_bind_groups();
         }
+        self.upload_skin_storage();
         let mut object_bytes =
             vec![0_u8; self.uniforms.object_stride as usize * (draw_count + env_count).max(1)];
         let mut material_bytes =
@@ -1771,6 +2002,7 @@ impl Renderer {
             };
             let object_uniform = ObjectUniform {
                 world: mat4_uniform(draw.world_matrix),
+                skin: self.skin_block(draw.mesh_id),
             };
             let object_offset = self.uniforms.object_stride as usize * draw_index;
             let material_offset = self.uniforms.material_stride as usize * draw_index;
@@ -1788,6 +2020,7 @@ impl Renderer {
             for (belt_index, env) in env_draws.iter().enumerate() {
                 let env_uniform = ObjectUniform {
                     world: mat4_uniform(env.world_matrix),
+                    skin: SkinBlock::default(),
                 };
                 let offset = stride * (draw_count + belt_index);
                 object_bytes[offset..offset + core::mem::size_of::<ObjectUniform>()]
@@ -1941,7 +2174,7 @@ impl Renderer {
         particle_instances
     }
 
-    /// Encodes one contiguous slice of mesh draws (legacy rotation logic).
+    /// 编码一段连续的网格绘制（沿用旧的管线轮换逻辑）。
     fn encode_mesh_range(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
@@ -1951,6 +2184,9 @@ impl Renderer {
         node_pipeline_hash: &mut Option<u64>,
         pipeline_is_builtin: &mut bool,
     ) {
+        // 每次调用都从一个未绑定的内置管线开始追踪：新 render pass 不绑定任何
+        // 管线，而环境段可能已经把内置标记打回 false。
+        let mut bound_skin_mode: Option<SkinMode> = None;
         for (offset, draw) in draws.iter().enumerate() {
             let draw_index = first_draw_index + offset;
             let Some(mesh) = self.gpu_scene.mesh(draw.mesh_id) else {
@@ -1991,14 +2227,22 @@ impl Renderer {
             let Some(material) = material else {
                 continue;
             };
+            let skin_mode = if self.skin_vertex_buffers.contains_key(&draw.mesh_id) {
+                SkinMode::Skinned
+            } else {
+                SkinMode::Plain
+            };
+            let Some(pipeline) = self.draw_pipelines.get(&skin_mode) else {
+                continue;
+            };
+            if !*pipeline_is_builtin || bound_skin_mode != Some(skin_mode) {
+                pass.set_pipeline(pipeline);
+                *pipeline_is_builtin = true;
+                bound_skin_mode = Some(skin_mode);
+            }
             #[cfg(feature = "nodes")]
             if node_pipeline_hash.is_some() {
-                pass.set_pipeline(&self.draw_pipeline);
                 *node_pipeline_hash = None;
-            }
-            if !*pipeline_is_builtin {
-                pass.set_pipeline(&self.draw_pipeline);
-                *pipeline_is_builtin = true;
             }
             pass.set_bind_group(
                 1,
@@ -2011,6 +2255,9 @@ impl Renderer {
                 &[(draw_index as u64 * self.uniforms.material_stride) as u32],
             );
             pass.set_vertex_buffer(0, mesh.vertex_buffer().slice(..));
+            if let Some(skin_vertex_buffer) = self.skin_vertex_buffers.get(&draw.mesh_id) {
+                pass.set_vertex_buffer(1, skin_vertex_buffer.slice(..));
+            }
             pass.set_index_buffer(
                 mesh.index_buffer().slice(..),
                 mesh.packed().index_format.to_wgpu(),
@@ -2019,7 +2266,7 @@ impl Renderer {
         }
     }
 
-    /// Encodes the environment draws of one shader kind in belt order.
+    /// 按带顺序编码某一着色器类型的全部环境绘制。
     #[cfg(feature = "environment")]
     fn encode_environment_section(
         &self,
@@ -2064,18 +2311,15 @@ impl Renderer {
         }
     }
 
-    /// Registers a shader-node material (scenekit v1.6.0) generated from a
-    /// validated `scenekit-nodes` graph.
+    /// 注册（或替换）一个由已校验的 `scenekit-nodes` 图生成的节点材质。
     ///
-    /// The node material is stored in the parallel node-slot registry: draws
-    /// resolve their pixel state from the shared material layout while the
-    /// pipeline rotates between the built-in shader and the generated WGSL
-    /// module. Textures must be registered separately through
-    /// [`Renderer::register_texture2d`].
+    /// 节点材质存放在独立的节点槽位注册表里：绘制从共用的材质布局取像素状态，
+    /// 管线则在内置着色器与生成的 WGSL 模块之间轮换。纹理必须另外通过
+    /// [`Renderer::register_texture2d`] 注册。
     ///
-    /// # Errors
-    /// Returns `InvalidId` for a null material id and `InvalidState` when the
-    /// graph produces a node diagnostic.
+    /// # 错误
+    /// 材质 id 为空时返回 `InvalidId`；图产生节点诊断信息时返回
+    /// `InvalidState`。
     #[cfg(feature = "nodes")]
     pub fn register_node_material(
         &mut self,
@@ -2115,23 +2359,20 @@ impl Renderer {
             .map_err(ScenixError::from)
     }
 
-    /// Removes a shader-node material slot.
+    /// 注销一个节点材质槽位。
     #[cfg(feature = "nodes")]
     pub fn unregister_node_material(&mut self, material_id: MaterialId) -> bool {
         self.gpu_scene.unregister_node_material(material_id)
     }
 
-    /// Registers an environment material (scenekit v1.8.0 `environment`
-    /// feature).
+    /// 注册（或替换）一个环境材质（`environment` 特性）。
     ///
-    /// Environment draws fill their own uniform belt and pipeline family;
-    /// terrain slots carry the packed chunk geometry, sky slots use the
-    /// internally generated dome, and water slots use the internally
-    /// generated flat patch displaced by the CPU wave-field parameters.
+    /// 环境绘制有各自的 uniform 带与管线族：地形槽携带打包好的区块几何，天空槽
+    /// 用内部生成的半球，水面槽用内部生成的平面片，再由 CPU 波场参数驱动位移。
     ///
-    /// # Errors
-    /// Returns `InvalidId` for a null material id and any geometry
-    /// packing/validation error surfaced by the CPU scene data.
+    /// # 错误
+    /// 材质 id 为空时返回 `InvalidId`；CPU 场景数据在打包或校验阶段暴露的几何
+    /// 错误原样返回。
     #[cfg(feature = "environment")]
     pub fn register_environment(
         &mut self,
@@ -2161,21 +2402,21 @@ impl Renderer {
         Ok(())
     }
 
-    /// Removes an environment slot.
+    /// 注销一个环境槽位。
     #[cfg(feature = "environment")]
     pub fn unregister_environment(&mut self, material_id: MaterialId) -> bool {
         self.environment_bind_groups.remove(&material_id);
         self.gpu_scene.unregister_environment(material_id)
     }
 
-    /// Number of registered environment slots.
+    /// 已注册的环境槽位数量。
     #[cfg(feature = "environment")]
     #[inline]
     pub fn environment_count(&self) -> usize {
         self.gpu_scene.environment_count()
     }
 
-    /// Builds missing environment pipelines before the frame draw loop.
+    /// 在帧绘制循环前补齐缺失的环境管线。
     #[cfg(feature = "environment")]
     fn ensure_environment_pipelines(&mut self, env_draws: &[EnvironmentDrawSubmission]) {
         for env in env_draws {
@@ -2194,7 +2435,7 @@ impl Renderer {
         }
     }
 
-    /// Rebuilds environment bind groups after texture/belt changes.
+    /// 纹理/带变更后重建环境绑组。
     #[cfg(feature = "environment")]
     fn rebuild_environment_bind_groups(&mut self) {
         self.environment_bind_groups.clear();
@@ -2213,8 +2454,7 @@ impl Renderer {
         self.environment_bind_groups_dirty = false;
     }
 
-    /// Resolves a slot texture into a sampled view; missing textures fall
-    /// back to a shared neutral 1x1 view.
+    /// 把槽位纹理解析成可采样视图；缺纹理时退回共用的中性 1x1 视图。
     #[cfg(feature = "environment")]
     fn environment_view(&self, texture_id: Option<TextureId>) -> wgpu::TextureView {
         let source = texture_id
@@ -2232,8 +2472,8 @@ impl Renderer {
         source.unwrap_or_else(|| wgpu_device_texture_neutral_view(&self.device))
     }
 
-    /// Builds missing node pipelines before the frame draw loop. Runs once
-    /// per distinct graph hash; pipelines survive across frames.
+    /// 在帧绘制循环前补齐缺失的节点管线。每个不同的图哈希只建一次，管线跨帧
+    /// 保留。
     #[cfg(feature = "nodes")]
     fn ensure_node_pipelines(&mut self, draws: &[crate::DrawSubmission]) {
         if self.gpu_scene.node_material_count() == 0 {
@@ -2258,8 +2498,7 @@ impl Renderer {
         }
     }
 
-    /// Resolves the material bind group for a node draw: the slot texture,
-    /// or the default white texture through the shared material layout.
+    /// 解析节点绘制的材质绑组：槽位纹理，或缺省时经共用材质布局取用的白纹理。
     #[cfg(feature = "nodes")]
     fn node_material_bind_group(&self, slot: &crate::NodeMaterialSlot) -> &wgpu::BindGroup {
         slot.texture
@@ -2418,8 +2657,7 @@ impl Renderer {
     }
 }
 
-/// A shared neutral (white) texture view for environment slots with no
-/// texture bound.
+/// 环境槽位未绑纹理时共用的中性（白色）纹理视图。
 #[cfg(feature = "environment")]
 fn wgpu_device_texture_neutral_view(device: &wgpu::Device) -> wgpu::TextureView {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -2981,14 +3219,26 @@ fn instance_from_config(config: &RendererConfig) -> wgpu::Instance {
     wgpu::Instance::new(descriptor)
 }
 
+fn create_draw_pipelines(
+    device: &wgpu::Device,
+    color_format: wgpu::TextureFormat,
+    uniforms: &UniformResources,
+) -> HashMap<SkinMode, wgpu::RenderPipeline> {
+    [SkinMode::Plain, SkinMode::Skinned]
+        .into_iter()
+        .map(|mode| (mode, create_draw_pipeline(device, color_format, uniforms, mode)))
+        .collect()
+}
+
 fn create_draw_pipeline(
     device: &wgpu::Device,
     color_format: wgpu::TextureFormat,
     uniforms: &UniformResources,
+    mode: SkinMode,
 ) -> wgpu::RenderPipeline {
     let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scenekit.mesh_color.shader"),
-        source: wgpu::ShaderSource::Wgsl(include_str!("shaders/mesh_color.wgsl").into()),
+        source: wgpu::ShaderSource::Wgsl(MESH_COLOR_WGSL.into()),
     });
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("scenekit.mesh_color.layout"),
@@ -3000,14 +3250,27 @@ fn create_draw_pipeline(
         ],
         immediate_size: 0,
     });
+    let (entry_point, buffers) = match mode {
+        SkinMode::Plain => ("vs_main", vec![Some(PackedVertex::layout())]),
+        SkinMode::Skinned => (
+            "vs_main_skinned",
+            vec![
+                Some(PackedVertex::layout()),
+                Some(crate::gpu_scene::SkinVertex::layout()),
+            ],
+        ),
+    };
 
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("scenekit.mesh_color.pipeline"),
+        label: Some(match mode {
+            SkinMode::Plain => "scenekit.mesh_color.pipeline",
+            SkinMode::Skinned => "scenekit.mesh_color.skinned.pipeline",
+        }),
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: &shader,
-            entry_point: Some("vs_main"),
-            buffers: &[Some(PackedVertex::layout())],
+            entry_point: Some(entry_point),
+            buffers: &buffers,
             compilation_options: wgpu::PipelineCompilationOptions::default(),
         },
         primitive: wgpu::PrimitiveState {
@@ -3055,6 +3318,58 @@ pub(crate) fn uniform_layout(
             },
             count: None,
         }],
+    })
+}
+
+/// 帧绑组：binding 0 是相机 uniform，binding 1..3 是全局皮肤存储。
+/// 把皮肤数据挂在 group 0 是为了不把 `max_bind_groups` 抬到 5——那会让
+/// WebGL 与低特性层的设备拿不到。
+fn frame_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scenekit.frame.layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                // 片元阶段要读相机位置（天空/水面视线，v1.8 环境着色器）。
+                visibility: wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: None,
+                },
+                count: None,
+            },
+        ],
     })
 }
 
