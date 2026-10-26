@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-material = "1"
+scenekit-material = "0.2"
 ```
 
 ## 关键公共 API

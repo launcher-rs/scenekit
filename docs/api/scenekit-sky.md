@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-sky = "1"
+scenekit-sky = "0.2"
 ```
 
 ## 关键公共 API

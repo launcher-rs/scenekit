@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-audio = "1"
+scenekit-audio = "0.2"
 ```
 
 ## 关键公共 API

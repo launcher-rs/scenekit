@@ -12,7 +12,7 @@ Gerstner 波场、位移后的表面网格、泡沫与菲涅尔形状、水下�
 
 ```toml
 [dependencies]
-scenekit-water = "1"
+scenekit-water = "0.2"
 ```
 
 ## 关键公共 API

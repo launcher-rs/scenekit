@@ -410,77 +410,100 @@ crates/
 
 ```toml
 [workspace]
-resolver = "2"
+resolver = "3"
 members = [
     "crates/scenekit-math",
     "crates/scenekit-core",
+    "crates/scenekit-input",
     "crates/scenekit-scene",
     "crates/scenekit-camera",
     "crates/scenekit-mesh",
     "crates/scenekit-material",
     "crates/scenekit-light",
+    "crates/scenekit-nodes",
+    "crates/scenekit-particles",
+    "crates/scenekit-terrain",
+    "crates/scenekit-sky",
+    "crates/scenekit-water",
     "crates/scenekit-texture",
-    "crates/scenekit-renderer",
     "crates/scenekit-loader",
     "crates/scenekit-post",
+    "crates/scenekit-renderer",
     "crates/scenekit-raycaster",
-    "crates/scenekit-animato",
-    "crates/scenekit-wasm",
     "crates/scenekit-helpers",
-    "crates/scenekit-input",
+    "crates/scenekit-animato",
+    "crates/scenekit-xr",
+    "crates/scenekit-audio",
+    "crates/scenekit-physics",
+    "crates/scenekit-ui",
+    "crates/scenekit-editor",
+    "crates/scenekit-wasm",
     "crates/scenekit",
 ]
 
 [workspace.package]
-version      = "0.1.0"
+version      = "0.2.0"
 edition      = "2024"
 license      = "MIT OR Apache-2.0"
-repository   = "https://github.com/scenekit/scenekit"
-authors      = ["scenekit"]
-rust-version = "1.89"
+repository   = "https://github.com/launcher-rs/scenekit"
+authors      = ["Aarambh Dev Hub", "scenekit"]
+rust-version = "1.98"
+readme       = "README.md"
 
 [workspace.dependencies]
 # 内部 crate — 版本固定到工作区
-scenekit-math       = { path = "crates/scenekit-math",       version = "0.1" }
-scenekit-core       = { path = "crates/scenekit-core",       version = "0.1" }
-scenekit-scene      = { path = "crates/scenekit-scene",      version = "0.1" }
-scenekit-camera     = { path = "crates/scenekit-camera",     version = "0.1" }
-scenekit-mesh       = { path = "crates/scenekit-mesh",       version = "0.1" }
-scenekit-material   = { path = "crates/scenekit-material",   version = "0.1" }
-scenekit-light      = { path = "crates/scenekit-light",      version = "0.1" }
-scenekit-texture    = { path = "crates/scenekit-texture",    version = "0.1" }
-scenekit-loader     = { path = "crates/scenekit-loader",     version = "0.1" }
-scenekit-post       = { path = "crates/scenekit-post",       version = "0.1" }
-scenekit-renderer   = { path = "crates/scenekit-renderer",   version = "0.1" }
-scenekit-raycaster  = { path = "crates/scenekit-raycaster",  version = "0.1" }
-scenekit-animato    = { path = "crates/scenekit-animato",    version = "0.1" }
-scenekit-wasm       = { path = "crates/scenekit-wasm",       version = "0.1" }
-scenekit-helpers    = { path = "crates/scenekit-helpers",    version = "0.1" }
-scenekit-input      = { path = "crates/scenekit-input",      version = "0.1" }
+scenekit-math       = { path = "crates/scenekit-math",       version = "0.2" }
+scenekit-core       = { path = "crates/scenekit-core",       version = "0.2" }
+scenekit-input      = { path = "crates/scenekit-input",      version = "0.2" }
+scenekit-scene      = { path = "crates/scenekit-scene",      version = "0.2" }
+scenekit-camera     = { path = "crates/scenekit-camera",     version = "0.2" }
+scenekit-mesh       = { path = "crates/scenekit-mesh",       version = "0.2" }
+scenekit-material   = { path = "crates/scenekit-material",   version = "0.2" }
+scenekit-light      = { path = "crates/scenekit-light",      version = "0.2" }
+scenekit-nodes      = { path = "crates/scenekit-nodes",      version = "0.2" }
+scenekit-particles  = { path = "crates/scenekit-particles",  version = "0.2" }
+scenekit-terrain    = { path = "crates/scenekit-terrain",    version = "0.2" }
+scenekit-sky        = { path = "crates/scenekit-sky",        version = "0.2" }
+scenekit-water      = { path = "crates/scenekit-water",      version = "0.2" }
+scenekit-texture    = { path = "crates/scenekit-texture",    version = "0.2" }
+scenekit-loader     = { path = "crates/scenekit-loader",     version = "0.2" }
+scenekit-post       = { path = "crates/scenekit-post",       version = "0.2" }
+scenekit-renderer   = { path = "crates/scenekit-renderer",   version = "0.2" }
+scenekit-raycaster  = { path = "crates/scenekit-raycaster",  version = "0.2" }
+scenekit-helpers    = { path = "crates/scenekit-helpers",    version = "0.2" }
+scenekit-animato    = { path = "crates/scenekit-animato",    version = "0.2" }
+scenekit-xr         = { path = "crates/scenekit-xr",         version = "0.2" }
+scenekit-audio      = { path = "crates/scenekit-audio",      version = "0.2" }
+scenekit-physics    = { path = "crates/scenekit-physics",    version = "0.2" }
+scenekit-ui         = { path = "crates/scenekit-ui",         version = "0.2" }
+scenekit-editor     = { path = "crates/scenekit-editor",     version = "0.2" }
+scenekit-wasm       = { path = "crates/scenekit-wasm",       version = "0.2" }
 
-# 外部 crate — 共享版本固定
-wgpu             = { version = "29.0.3" }
-bytemuck         = { version = "0.1",   features = ["derive"] }
-serde            = { version = "0.1",   features = ["derive"] }
-image            = { version = "0.25.10", default-features = false }
-gltf             = { version = "1.4.1",   default-features = false }
-ktx2             = { version = "0.4.0" }
-tobj             = { version = "4.0.3", default-features = false }
-stl_io           = { version = "0.11.0" }
-reqwest          = { version = "0.12", default-features = false }
-slotmap          = { version = "0.1" }
-ahash            = { version = "0.8" }
-log              = { version = "0.4" }
-winit            = { version = "0.30.13" }
+# 外部 crate — 共享版本固定（节选，完整清单见根 Cargo.toml）
+wgpu              = { version = "30.0" }
+naga              = { version = "30", features = ["wgsl-in"] }   # 仅测试：编译 WGSL 断言
+bytemuck          = { version = "1", features = ["derive"] }
+serde             = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json        = { version = "1" }
+slotmap           = { version = "1", default-features = false }
+image             = { version = "0.25.10", default-features = false }
+gltf              = { version = "1.4.1", default-features = false }
+ktx2              = { version = "0.4.0", default-features = false }
+tobj              = { version = "4.0.3", default-features = false }
+stl_io            = { version = "0.11.0" }
+reqwest           = { version = "0.12", default-features = false }
+winit             = { version = "0.30.13" }
 raw-window-handle = { version = "0.6" }
-pollster         = { version = "0.4" }
-wasm-bindgen     = { version = "0.2" }
-js-sys           = { version = "0.3" }
-web-sys          = { version = "0.3", features = ["HtmlCanvasElement", "Window"] }
-animato          = { version = "1.4.0", default-features = false }
-criterion        = { version = "0.5", features = ["html_reports"] }
-approx           = { version = "0.5" }
-thiserror        = { version = "2" }
+pollster          = { version = "0.4" }
+wasm-bindgen      = { version = "0.2" }
+wasm-bindgen-futures = { version = "0.4" }
+js-sys            = { version = "0.3" }
+web-sys           = { version = "0.3" }
+animato           = { version = "1.7.3", default-features = false }
+egui              = { version = "=0.33.3", default-features = false, features = ["default_fonts"] }
+approx            = { version = "0.5", default-features = false }
+libm              = { version = "0.2" }
+console_error_panic_hook = { version = "0.1" }
 ```
 
 ---
@@ -1148,6 +1171,6 @@ pub struct ToonMaterial {
 
 ---
 
-*文档版本: 0.1.0 — 基于 scenix*
+*文档版本: 0.2.0 — 基于 scenix*
 *项目: scenekit — github.com/scenekit/scenekit*
 *配套库: animato*

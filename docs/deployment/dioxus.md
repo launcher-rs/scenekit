@@ -7,7 +7,7 @@
 ## 命令或配置
 
 ```toml
-scenekit = { version = "0.1", features = ["wasm"] }
+scenekit = { version = "0.2", features = ["wasm"] }
 ```
 
 ## 注意事项

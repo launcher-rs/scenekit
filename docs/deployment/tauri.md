@@ -7,7 +7,7 @@
 ## 命令或配置
 
 ```toml
-scenekit = { version = "0.1", features = ["renderer"] }
+scenekit = { version = "0.2", features = ["renderer"] }
 ```
 
 ## 注意事项

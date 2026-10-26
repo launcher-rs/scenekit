@@ -19,10 +19,10 @@
 
 ```toml
 [dependencies]
-scenekit-math = "1"
-scenekit-core = "1"
-scenekit-scene = "1"
-scenekit-camera = "1"
+scenekit-math = "0.2"
+scenekit-core = "0.2"
+scenekit-scene = "0.2"
+scenekit-camera = "0.2"
 ```
 
 ## 验证

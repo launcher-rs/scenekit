@@ -19,7 +19,7 @@ my-app/
 
 ```toml
 [dependencies]
-scenekit = { version = "0.1", features = ["renderer", "post"] }
+scenekit = { version = "0.2", features = ["renderer", "post"] }
 ```
 
 仅在运行时解码资产时使用 `loader`。仅在应用需要动画轨道时使用 `animato`。

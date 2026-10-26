@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-texture = "1"
+scenekit-texture = "0.2"
 ```
 
 ## 关键公共 API

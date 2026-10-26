@@ -11,7 +11,7 @@
 ## 示例
 
 ```toml
-scenekit = { version = "0.1", features = ["loader", "renderer", "post"] }
+scenekit = { version = "0.2", features = ["loader", "renderer", "post"] }
 ```
 
 ## 验证

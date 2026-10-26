@@ -12,7 +12,7 @@ CPU 几何缓冲、图元生成器、实例化、批处理和变形目标。
 
 ```toml
 [dependencies]
-scenekit-mesh = "1"
+scenekit-mesh = "0.2"
 ```
 
 ## 关键公共 API

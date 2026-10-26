@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-physics = "1"
+scenekit-physics = "0.2"
 ```
 
 ## 关键公共 API

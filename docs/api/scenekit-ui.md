@@ -12,14 +12,14 @@
 
 ```toml
 [dependencies]
-scenekit-ui = "1"
+scenekit-ui = "0.2"
 ```
 
 或者通过外观 crate：
 
 ```toml
 [dependencies]
-scenekit = { version = "1", features = ["ui"] }
+scenekit = { version = "0.2", features = ["ui"] }
 ```
 
 ## 关键公共 API

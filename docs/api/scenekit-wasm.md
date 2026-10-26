@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-wasm = "1"
+scenekit-wasm = "0.2"
 ```
 
 ## 关键公共 API

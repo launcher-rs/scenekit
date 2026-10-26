@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-math = "1"
+scenekit-math = "0.2"
 ```
 
 ## 关键公共 API

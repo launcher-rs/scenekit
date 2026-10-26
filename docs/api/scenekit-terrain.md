@@ -12,7 +12,7 @@ CPU 高度场、分块 LOD 网格、splat 权重贴图、碰撞探针，以及�
 
 ```toml
 [dependencies]
-scenekit-terrain = "1"
+scenekit-terrain = "0.2"
 ```
 
 ## 关键公共 API

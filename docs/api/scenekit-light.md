@@ -12,7 +12,7 @@ CPU 灯光描述、阴影设置和光照探针。
 
 ```toml
 [dependencies]
-scenekit-light = "1"
+scenekit-light = "0.2"
 ```
 
 ## 关键公共 API

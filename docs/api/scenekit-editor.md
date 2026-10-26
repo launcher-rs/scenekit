@@ -12,14 +12,14 @@
 
 ```toml
 [dependencies]
-scenekit-editor = "1"
+scenekit-editor = "0.2"
 ```
 
 或者通过外观 crate（`editor` 功能同样隐含 `ui`，因为会话拥有一个面板栈）：
 
 ```toml
 [dependencies]
-scenekit = { version = "1", features = ["editor"] }
+scenekit = { version = "0.2", features = ["editor"] }
 ```
 
 ## 关键公共 API

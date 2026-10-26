@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit = "1"
+scenekit = "0.2"
 ```
 
 ## 关键公共 API

@@ -6,17 +6,17 @@
 
 ```toml
 [dependencies]
-scenekit = "1"
+scenekit = "0.2"
 ```
 
 仅在需要时添加更重的系统：
 
 ```toml
-scenekit = { version = "0.1", features = ["renderer"] }
-scenekit = { version = "0.1", features = ["loader", "renderer"] }
-scenekit = { version = "0.1", features = ["renderer", "post"] }
-scenekit = { version = "0.1", features = ["animato"] }
-scenekit = { version = "0.1", features = ["wasm"] }
+scenekit = { version = "0.2", features = ["renderer"] }
+scenekit = { version = "0.2", features = ["loader", "renderer"] }
+scenekit = { version = "0.2", features = ["renderer", "post"] }
+scenekit = { version = "0.2", features = ["animato"] }
+scenekit = { version = "0.2", features = ["wasm"] }
 ```
 
 ## 第一个场景

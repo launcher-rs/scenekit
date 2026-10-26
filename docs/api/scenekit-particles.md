@@ -12,9 +12,9 @@
 
 ```toml
 [dependencies]
-scenekit = { version = "1", features = ["particles"] }
+scenekit = { version = "0.2", features = ["particles"] }
 # 或者专注的 crate：
-scenekit-particles = "1"
+scenekit-particles = "0.2"
 ```
 
 ## 关键公共 API

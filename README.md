@@ -4,9 +4,9 @@
 
 [![CI](https://github.com/launcher-rs/scenekit/actions/workflows/ci.yml/badge.svg)](https://github.com/launcher-rs/scenekit/actions)
 
-**版本 0.1.0** - 基于 [scenix](https://github.com/AarambhDevHub/scenix) 修改。
+**版本 0.2.0** - 基于 [scenix](https://github.com/AarambhDevHub/scenix) 修改。
 
-scenekit `0.1.0` 是当前的稳定版本。它新增了跨平台控件、触摸/游戏手柄/指针锁定输入、选择与变换原语、可复用 Gizmo、检查器快照、可选 egui 渲染，以及按需 GPU 拾取。CPU 创作默认保持轻量，GPU、浏览器和 UI 路径均为可选启用。
+scenekit `0.2.0` 追平上游 v1.10.0：新增地形、天空、水、粒子、着色器节点图、XR、音频、物理、UI 与编辑器共 10 个 crate，并把 `wgpu` 升到 30。本 fork 另外接通了上游只有注册表、从不提交的 GPU 蒙皮与 morph 顶点路径（`register_mesh_skinning`、`register_morph_geometry`、`update_morph_weights`），让按骨骼名写旋转、按表情名写 morph 权重成为可能。CPU 创作默认保持轻量，GPU、浏览器和 UI 路径均为可选启用。
 
 ## 安装
 
@@ -14,58 +14,58 @@ scenekit `0.1.0` 是当前的稳定版本。它新增了跨平台控件、触摸
 
 ```toml
 [dependencies]
-scenekit = "0.1"
+scenekit = "0.2"
 ```
 
 仅在需要时启用可选系统：
 
 ```toml
 [dependencies]
-scenekit = { version = "0.1", features = ["loader"] }
-scenekit = { version = "0.1", features = ["renderer", "post"] }
-scenekit = { version = "0.1", features = ["animato"] }
-scenekit = { version = "0.1", features = ["wasm"] }
-scenekit = { version = "0.1", features = ["interaction"] }
-scenekit = { version = "0.1", features = ["editor", "egui"] }
+scenekit = { version = "0.2", features = ["loader"] }
+scenekit = { version = "0.2", features = ["renderer", "post"] }
+scenekit = { version = "0.2", features = ["animato"] }
+scenekit = { version = "0.2", features = ["wasm"] }
+scenekit = { version = "0.2", features = ["interaction"] }
+scenekit = { version = "0.2", features = ["editor", "egui"] }
 ```
 
 可以单独使用功能专注的 crate：
 
 ```toml
 [dependencies]
-scenekit-math = "0.1"
-scenekit-core = "0.1"
-scenekit-input = "0.1"
-scenekit-scene = "0.1"
-scenekit-camera = "0.1"
-scenekit-mesh = "0.1"
-scenekit-material = "0.1"
-scenekit-light = "0.1"
-scenekit-texture = "0.1"
-scenekit-loader = "0.1"
-scenekit-renderer = "0.1"
-scenekit-post = "0.1"
-scenekit-raycaster = "0.1"
-scenekit-helpers = "0.1"
-scenekit-animato = "0.1"
-scenekit-wasm = "0.1"
+scenekit-math = "0.2"
+scenekit-core = "0.2"
+scenekit-input = "0.2"
+scenekit-scene = "0.2"
+scenekit-camera = "0.2"
+scenekit-mesh = "0.2"
+scenekit-material = "0.2"
+scenekit-light = "0.2"
+scenekit-texture = "0.2"
+scenekit-loader = "0.2"
+scenekit-renderer = "0.2"
+scenekit-post = "0.2"
+scenekit-raycaster = "0.2"
+scenekit-helpers = "0.2"
+scenekit-animato = "0.2"
+scenekit-wasm = "0.2"
 ```
 
 用于 `no_std` CPU 创作：
 
 ```toml
 [dependencies]
-scenekit-math = { version = "0.1", default-features = false, features = ["libm"] }
-scenekit-core = { version = "0.1", default-features = false }
-scenekit-input = { version = "0.1", default-features = false }
-scenekit-scene = { version = "0.1", default-features = false }
-scenekit-camera = { version = "0.1", default-features = false }
-scenekit-mesh = { version = "0.1", default-features = false }
-scenekit-material = { version = "0.1", default-features = false }
-scenekit-light = { version = "0.1", default-features = false }
-scenekit-texture = { version = "0.1", default-features = false }
-scenekit-raycaster = { version = "0.1", default-features = false }
-scenekit-helpers = { version = "0.1", default-features = false }
+scenekit-math = { version = "0.2", default-features = false, features = ["libm"] }
+scenekit-core = { version = "0.2", default-features = false }
+scenekit-input = { version = "0.2", default-features = false }
+scenekit-scene = { version = "0.2", default-features = false }
+scenekit-camera = { version = "0.2", default-features = false }
+scenekit-mesh = { version = "0.2", default-features = false }
+scenekit-material = { version = "0.2", default-features = false }
+scenekit-light = { version = "0.2", default-features = false }
+scenekit-texture = { version = "0.2", default-features = false }
+scenekit-raycaster = { version = "0.2", default-features = false }
+scenekit-helpers = { version = "0.2", default-features = false }
 ```
 
 `scenekit-loader`、`scenekit-renderer`、`scenekit-post`、`scenekit-animato` 和 `scenekit-wasm` 是可选的 `std` 路径。`scenekit-animato` 继续支持 Animato `1.4.0`。

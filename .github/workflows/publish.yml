@@ -165,18 +165,28 @@ jobs:
             scenekit-math \
             scenekit-core \
             scenekit-input \
-            scenekit-scene \
             scenekit-camera \
-            scenekit-mesh \
-            scenekit-material \
+            scenekit-scene \
             scenekit-light \
+            scenekit-material \
+            scenekit-animato \
+            scenekit-audio \
+            scenekit-mesh \
             scenekit-texture \
             scenekit-loader \
-            scenekit-post \
-            scenekit-renderer \
-            scenekit-raycaster \
+            scenekit-ui \
+            scenekit-editor \
+            scenekit-physics \
             scenekit-helpers \
-            scenekit-animato \
+            scenekit-nodes \
+            scenekit-particles \
+            scenekit-post \
+            scenekit-raycaster \
+            scenekit-sky \
+            scenekit-terrain \
+            scenekit-water \
+            scenekit-renderer \
+            scenekit-xr \
             scenekit-wasm \
             scenekit
           do

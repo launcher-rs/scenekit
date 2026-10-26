@@ -12,7 +12,7 @@ XR 运行时约定的确定性 CPU 权威来源：会话计划与生命周期、
 
 ```toml
 [dependencies]
-scenekit-xr = "1"
+scenekit-xr = "0.2"
 ```
 
 ## 关键公共 API

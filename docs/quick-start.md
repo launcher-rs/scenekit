@@ -44,7 +44,7 @@ let ray = Raycaster::from_camera_ndc(&camera, Vec2::ZERO);
 首先启用 `renderer`：
 
 ```toml
-scenekit = { version = "0.1", features = ["renderer"] }
+scenekit = { version = "0.2", features = ["renderer"] }
 ```
 
 ```rust
@@ -65,7 +65,7 @@ renderer.render(scene, &camera)?;
 首先启用 `animato`：
 
 ```toml
-scenekit = { version = "0.1", features = ["animato"] }
+scenekit = { version = "0.2", features = ["animato"] }
 ```
 
 ```rust

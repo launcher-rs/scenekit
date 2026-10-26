@@ -11,7 +11,7 @@
 ## 示例
 
 ```toml
-scenekit-loader = { version = "0.1", features = ["http"] }
+scenekit-loader = { version = "0.2", features = ["http"] }
 ```
 
 ## 验证

@@ -1,12 +1,12 @@
 # 安装
 
-本页说明了依赖 scenekit v0.1.0 的支持方式。对于应用程序代码使用外观 crate，对于构建库或非常小的工具时使用专注的 crate。
+本页说明了依赖 scenekit v0.2.0 的支持方式。对于应用程序代码使用外观 crate，对于构建库或非常小的工具时使用专注的 crate。
 
 ## 外观安装
 
 ```toml
 [dependencies]
-scenekit = "1"
+scenekit = "0.2"
 ```
 
 默认外观以 CPU 为先。除非启用这些功能，否则它不会引入 loader、renderer、后处理、Animato 或浏览器依赖项。
@@ -15,24 +15,24 @@ scenekit = "1"
 
 ```toml
 [dependencies]
-scenekit = { version = "0.1", features = ["loader"] }
-scenekit = { version = "0.1", features = ["renderer"] }
-scenekit = { version = "0.1", features = ["renderer", "post"] }
-scenekit = { version = "0.1", features = ["animato"] }
-scenekit = { version = "0.1", features = ["wasm"] }
-scenekit = { version = "0.1", features = ["interaction"] }
-scenekit = { version = "0.1", features = ["editor", "egui"] }
+scenekit = { version = "0.2", features = ["loader"] }
+scenekit = { version = "0.2", features = ["renderer"] }
+scenekit = { version = "0.2", features = ["renderer", "post"] }
+scenekit = { version = "0.2", features = ["animato"] }
+scenekit = { version = "0.2", features = ["wasm"] }
+scenekit = { version = "0.2", features = ["interaction"] }
+scenekit = { version = "0.2", features = ["editor", "egui"] }
 ```
 
 ## 选定的 Crate
 
 ```toml
 [dependencies]
-scenekit-math = "1"
-scenekit-scene = "1"
-scenekit-camera = "1"
-scenekit-mesh = "1"
-scenekit-raycaster = "1"
+scenekit-math = "0.2"
+scenekit-scene = "0.2"
+scenekit-camera = "0.2"
+scenekit-mesh = "0.2"
+scenekit-raycaster = "0.2"
 ```
 
 对于不应暴露完整外观依赖表面的库，使用选定的 crate。
@@ -41,10 +41,10 @@ scenekit-raycaster = "1"
 
 ```toml
 [dependencies]
-scenekit-math = { version = "0.1", default-features = false, features = ["libm"] }
-scenekit-core = { version = "0.1", default-features = false }
-scenekit-scene = { version = "0.1", default-features = false }
-scenekit-camera = { version = "0.1", default-features = false }
+scenekit-math = { version = "0.2", default-features = false, features = ["libm"] }
+scenekit-core = { version = "0.2", default-features = false }
+scenekit-scene = { version = "0.2", default-features = false }
+scenekit-camera = { version = "0.2", default-features = false }
 ```
 
 加载器、渲染器、后处理和 WASM 路径面向 `std`。

@@ -12,7 +12,7 @@
 
 ```toml
 [dependencies]
-scenekit-camera = "1"
+scenekit-camera = "0.2"
 ```
 
 ## 关键公共 API
