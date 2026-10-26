@@ -35,4 +35,22 @@
 - [精灵粒子](sprite-particles.md) - `examples/sprite_particles.rs`
 - [环境贴图](environment-map.md) - `examples/environment_map.rs`
 - [渲染目标捕获](render-target-capture.md) - `examples/render_target_capture.rs`
+- [节点材质](nodes-material.md) - `examples/nodes_material.rs`
+- [节点 WGSL 后端](nodes-wgsl.md) - `examples/nodes_wgsl.rs`
+- [节点后处理效果](node-post-effect.md) - `examples/node_post_effect.rs`
 - [WASM 查看器](wasm-viewer.md) - `examples/wasm_viewer`
+
+## v1.8 环境示例
+
+- [地形 LOD](terrain-lod.md) - `examples/terrain_lod.rs`
+- [天空与太阳](sky-sun.md) - `examples/sky_sun.rs`
+- [水菲涅尔](water-fresnel.md) - `examples/water_fresnel.rs`
+- [环境演示](environment-demo.md) - `examples/environment_demo.rs`
+
+## v1.9 桥接示例
+
+- [XR 查看器](xr-viewer.md) - `examples/xr_viewer.rs`
+- [XR 控制器](xr-controllers.md) - `examples/xr_controllers.rs`
+- [音频定位](audio-positions.md) - `examples/audio_positions.rs`
+- [物理同步](physics-sync.md) - `examples/physics_sync.rs`
+- [角色控制器](character-controller.md) - `examples/character_controller.rs`

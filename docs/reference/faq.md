@@ -14,7 +14,7 @@
 
 ## Animato 默认包含吗？
 
-不。当你需要桥接或剪辑运行时时启用 `animato`。scenekit v0.1.0 解析 Animato 1.7.0。
+不。当你需要桥接或剪辑运行时时启用 `animato`。scenekit v0.1.0 目标为 Animato 1.7.3。
 
 ## 网站可以部署到静态托管吗？
 

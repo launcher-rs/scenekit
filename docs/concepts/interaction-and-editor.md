@@ -36,3 +36,9 @@ input.end_frame();
 ## UI 边界
 
 `Inspectable` 返回拥有的、类型化的 `InspectorSnapshot`。主机可以使用可选的 egui 适配器渲染它，将浏览器端快照序列化为 JSON，或将其映射到另一个 UI 工具包，而不会将 CPU crate 耦合到该工具包。
+
+## 拥有式编辑器会话（v1.10.0）
+
+`scenekit-editor` 把上述原语变成一个完整的编辑模型。`EditorSession` 拥有场景图以及标准面板栈（场景树、检查器、资产、时间线、材质），并把每一次修改都经由 `EditCommand` 路由——其逆命令由应用前的场景图计算得出，因此撤销/重做是精确的。gizmo 拖动转换为合并的 `SetTransform` 更新——一次拖动就是一个撤销步骤，可恢复拖动前的位姿——面板从 `scene_rows` 加上会话的 `inspect_selected` 行读取，使每个主机界面在“改变了什么”上保持一致。连续的指针平面运算仍属于主机相机数学；编辑器确定性地求解世界轴分量、捕捉与轴拾取。
+
+与渲染器无关的面板/控件/叠层层位于 `scenekit-ui`：`PanelStack` + `panel_placement` 求解停靠空间，`RendererStats` 滚动帧预算，而 `compose_panel_overlay` 限定单帧的绘制列表，使工具即便在整个渲染之上也保持轻量。
