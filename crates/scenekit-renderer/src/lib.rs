@@ -49,8 +49,6 @@ pub use pass::sort::{sort_opaque_front_to_back, sort_transparent_back_to_front};
 pub use pipeline_cache::{PipelineCache, RenderPassKind, RendererPipelineKey};
 pub use renderer::{MESH_COLOR_WGSL, Renderer};
 pub use shadow::ShadowMapAtlas;
-pub use skinning::{
-    GpuSkinningRegistry, SKINNING_WGSL, SkinDemand, SkinSlot, SkinStorage,
-};
+pub use skinning::{GpuSkinningRegistry, SKINNING_WGSL, SkinDemand, SkinSlot, SkinStorage};
 
 pub use wgpu;

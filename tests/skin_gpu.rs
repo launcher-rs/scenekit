@@ -48,8 +48,7 @@ fn geometry_columns(samples: &[[u8; 4]]) -> Vec<usize> {
 }
 
 /// 建立 64×64 无头渲染器与单个居中立方体，返回渲染器、场景、相机与顶点数。
-async fn cube_scene(
-) -> Result<(Renderer, SceneGraph, PerspectiveCamera, usize), ScenixError> {
+async fn cube_scene() -> Result<(Renderer, SceneGraph, PerspectiveCamera, usize), ScenixError> {
     let mut renderer = Renderer::headless(RendererConfig::new(64, 64)).await?;
     let mesh_id = MeshId::new(1);
     let material_id = MaterialId::new(1);
@@ -144,7 +143,7 @@ fn gpu_morph_targets_displace_geometry() -> Result<(), ScenixError> {
         target.positions_delta = vec![Vec3::X; vertex_count];
         assert!(renderer.register_morph_geometry(mesh_id, &[target]));
 
-        // 权重 0 时形变目标不改变任何顶点。
+        // 权重 0 时变形目标不改变任何顶点。
         renderer.register_morph_targets(mesh_id, vec![0.0]);
         let weight_zero = visible_columns(&mut renderer, &scene, &camera)?;
 

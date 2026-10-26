@@ -713,7 +713,7 @@ fn morph_targets_from_reader<'a, 's, F>(
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,
 {
-    // 基法线只在确有法线形变目标时才读取一次，惰性缓存避免为无 morph 的
+    // 基法线只在确有法线变形目标时才读取一次，惰性缓存避免为无 morph 的
     // primitive 复制整份法线数组。
     let mut base_normals: Option<Vec<Vec3>> = None;
     reader
@@ -732,7 +732,7 @@ where
                     .collect();
             }
             if let Some(normals) = normals {
-                // glTF 的形变目标里 POSITION 存增量，NORMAL/TANGENT 存目标的绝对
+                // glTF 的变形目标里 POSITION 存增量，NORMAL/TANGENT 存目标的绝对
                 // 法线；引擎的 `normals_delta` 约定为增量，故逐顶点减去基法线。
                 // primitive 本身没有 NORMAL 属性时无法换算，丢弃该目标法线。
                 let base = base_normals.get_or_insert_with(|| base_normals_from_reader(reader));
@@ -751,7 +751,7 @@ where
         .collect()
 }
 
-/// 读取 primitive 的基法线，供形变目标的绝对法线换算成增量。
+/// 读取 primitive 的基法线，供变形目标的绝对法线换算成增量。
 fn base_normals_from_reader<'a, 's, F>(reader: &gltf::mesh::Reader<'a, 's, F>) -> Vec<Vec3>
 where
     F: Clone + Fn(gltf::Buffer<'a>) -> Option<&'s [u8]>,

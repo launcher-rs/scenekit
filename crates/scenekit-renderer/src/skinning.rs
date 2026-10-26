@@ -3,7 +3,7 @@
 //! `GpuSkinningRegistry` 持有每个网格的关节矩阵、每顶点和加权属性、morph
 //! 增量与 morph 权重，并把它们线性装箱进三只全局只读存储缓冲
 //! （`SkinStorage`）。着色器按 object uniform 里的 `SkinBlock` 基址偏移取用，
-//! 因此蒙皮不需要额外的绑组。
+//! 因此蒙皮不需要额外的绑定组。
 //!
 //! CPU 回退方案（`scenekit_mesh::skin::{cpu_skin, apply_morph}`）与这里的
 //! 索引公式逐目标一致，是无头测试的对拍基准。
@@ -333,9 +333,16 @@ impl GpuSkinningRegistry {
         self.ensure_layout();
         let mut out = Vec::new();
         for (mesh_id, slot) in &self.layout {
-            let bones = self.joints.get(mesh_id).map(|v| v.as_slice()).unwrap_or(&[]);
+            let bones = self
+                .joints
+                .get(mesh_id)
+                .map(|v| v.as_slice())
+                .unwrap_or(&[]);
             for index in 0..slot.joint_count as usize {
-                push_matrix(&mut out, bones.get(index).copied().unwrap_or(Mat4::IDENTITY));
+                push_matrix(
+                    &mut out,
+                    bones.get(index).copied().unwrap_or(Mat4::IDENTITY),
+                );
             }
         }
         out
@@ -480,7 +487,7 @@ const SKIN_WEIGHT_MIN: u32 = 512;
 ///
 /// 顶点阶段只读满足 WebGPU 对顶点存储缓冲的限制，也避开 WebGL 后端不支持
 /// 可写存储缓冲的问题。缓冲绑在 `@group(0) @binding(1/2/3)`，逐绘制的基址由
-/// object uniform 提供，因此不需要第 5 个绑组。
+/// object uniform 提供，因此不需要第 5 个绑定组。
 #[derive(Debug)]
 pub struct SkinStorage {
     joints: wgpu::Buffer,
@@ -526,7 +533,9 @@ impl SkinStorage {
         let joints = grown_capacity(self.joint_capacity.max(SKIN_JOINT_MIN), demand.joints);
         let deltas = grown_capacity(self.delta_capacity.max(SKIN_DELTA_MIN), demand.deltas);
         let weights = grown_capacity(self.weight_capacity.max(SKIN_WEIGHT_MIN), demand.weights);
-        if joints == self.joint_capacity && deltas == self.delta_capacity && weights == self.weight_capacity
+        if joints == self.joint_capacity
+            && deltas == self.delta_capacity
+            && weights == self.weight_capacity
         {
             return false;
         }
@@ -551,7 +560,7 @@ impl SkinStorage {
         true
     }
 
-    /// 构建包含帧 uniform 与三只存储缓冲的 group 0 绑组。
+    /// 构建包含帧 uniform 与三只存储缓冲的 group 0 绑定组。
     pub fn frame_bind_group(
         &self,
         device: &wgpu::Device,

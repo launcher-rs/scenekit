@@ -31,9 +31,7 @@ fn storage_bindings(module: &naga::Module) -> Vec<(ResourceBinding, StorageAcces
         .iter()
         .filter_map(|(_, variable)| match variable.space {
             AddressSpace::Storage { access } => {
-                let binding = variable
-                    .binding
-                    .expect("存储变量必须有 @group/@binding");
+                let binding = variable.binding.expect("存储变量必须有 @group/@binding");
                 Some((binding, access))
             }
             _ => None,
@@ -90,16 +88,20 @@ fn mesh_color_wgsl_exposes_both_vertex_entry_points() {
 
 #[test]
 fn skin_storage_binds_to_group_zero_and_stays_read_only() {
-    // 这是「不新增第 5 个绑组」与「顶点阶段存储缓冲必须只读」两条约束的守卫。
+    // 这是「不新增第 5 个绑定组」与「顶点阶段存储缓冲必须只读」两条约束的守卫。
     let module = compile(MESH_COLOR_WGSL);
     let bindings = storage_bindings(&module);
     let slots: Vec<u32> = bindings
         .iter()
         .map(|(binding, _)| binding.binding)
         .collect();
-    assert_eq!(slots, vec![1, 2, 3], "皮肤存储必须占 group 0 的 binding 1..3");
+    assert_eq!(
+        slots,
+        vec![1, 2, 3],
+        "皮肤存储必须占 group 0 的 binding 1..3"
+    );
     for (binding, access) in &bindings {
-        assert_eq!(binding.group, 0, "皮肤存储不能落到别的绑组");
+        assert_eq!(binding.group, 0, "皮肤存储不能落到别的绑定组");
         assert_eq!(
             *access,
             StorageAccess::LOAD,
@@ -124,9 +126,7 @@ fn skinning_snippet_compiles_on_its_own() {
 fn grid_geometry(vertex_count: usize) -> Geometry {
     let mut geometry = Geometry::default();
     for index in 0..vertex_count {
-        geometry
-            .positions
-            .push(Vec3::new(index as f32, 0.0, 0.0));
+        geometry.positions.push(Vec3::new(index as f32, 0.0, 0.0));
         geometry.normals.push(Vec3::new(0.0, 0.0, 1.0));
     }
     geometry
@@ -198,8 +198,7 @@ fn packed_morph_layout_matches_apply_morph_oracle() {
         let block = slot.morph_base + target * VERTEX_COUNT * 2;
         for vertex in 0..VERTEX_COUNT {
             positions[vertex as usize] += delta_at(&deltas, block + vertex) * weight;
-            normals[vertex as usize] +=
-                delta_at(&deltas, block + VERTEX_COUNT + vertex) * weight;
+            normals[vertex as usize] += delta_at(&deltas, block + VERTEX_COUNT + vertex) * weight;
         }
     }
     for normal in &mut normals {
@@ -233,7 +232,11 @@ fn packed_joint_stream_matches_cpu_skin() {
     ];
     let attributes = SkinningAttributes {
         joints: vec![[0, 1, 0, 0], [1, 0, 0, 0], [1, 1, 0, 0]],
-        weights: vec![[0.0, 1.0, 0.0, 0.0], [0.25, 0.75, 0.0, 0.0], [0.5, 0.5, 0.0, 0.0]],
+        weights: vec![
+            [0.0, 1.0, 0.0, 0.0],
+            [0.25, 0.75, 0.0, 0.0],
+            [0.5, 0.5, 0.0, 0.0],
+        ],
     };
 
     let mut registry = GpuSkinningRegistry::new();
@@ -258,8 +261,9 @@ fn packed_joint_stream_matches_cpu_skin() {
             }
             let matrix = joint_at(&joints, slot.joint_base + u32::from(*index));
             let position = geometry.positions[vertex];
-            let transformed =
-                matrix.mul_vec4(scenekit_math::Vec4::new(position.x, position.y, position.z, 1.0));
+            let transformed = matrix.mul_vec4(scenekit_math::Vec4::new(
+                position.x, position.y, position.z, 1.0,
+            ));
             blended += Vec3::new(transformed.x, transformed.y, transformed.z) * *weight;
         }
         assert!(

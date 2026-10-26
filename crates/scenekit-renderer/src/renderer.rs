@@ -44,9 +44,7 @@ struct FrameUniform {
 }
 
 #[repr(C)]
-#[derive(
-    Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable,
-)]
+#[derive(Clone, Copy, Debug, Default, bytemuck::Pod, bytemuck::Zeroable)]
 struct SkinBlock {
     joint_base: u32,
     morph_base: u32,
@@ -186,7 +184,7 @@ pub(crate) struct UniformResources {
 }
 
 impl UniformResources {
-    /// 与次级绑组共用 frame uniform 缓冲（粒子 group 0 把参数块绑在
+    /// 与次级绑定组共用 frame uniform 缓冲（粒子 group 0 把参数块绑在
     /// 紧邻的 0 号槽位）。
     #[cfg(feature = "particles")]
     pub(crate) fn frame_buffer(&self) -> &wgpu::Buffer {
@@ -311,9 +309,9 @@ impl UniformResources {
         }
     }
 
-    /// 扩容皮肤存储并在真的重建缓冲时刷新 group 0 绑组。
+    /// 扩容皮肤存储并在真的重建缓冲时刷新 group 0 绑定组。
     ///
-    /// 绑组直接引用三只存储缓冲，所以扩容后必须重建，否则绘制仍绑定旧缓冲；
+    /// 绑定组直接引用三只存储缓冲，所以扩容后必须重建，否则绘制仍绑定旧缓冲；
     /// 返回是否重建，调用方据此决定是否重新上传 morph 增量。
     fn ensure_skin_capacity(
         &mut self,
@@ -333,7 +331,7 @@ impl UniformResources {
     }
 
     /// 环境带（belt）容量扩容（scenekit v1.8 `environment` 特性），
-    /// 返回是否必须重建绑组。
+    /// 返回是否必须重建绑定组。
     #[cfg(feature = "environment")]
     fn ensure_environment_capacity(&mut self, device: &wgpu::Device, needed: usize) -> bool {
         if needed <= self.environment_capacity {
@@ -354,7 +352,7 @@ impl UniformResources {
         &self.environment_buffer
     }
 
-    /// 环境绑组布局。
+    /// 环境绑定组布局。
     #[cfg(feature = "environment")]
     pub(crate) fn environment_layout(&self) -> &wgpu::BindGroupLayout {
         &self.environment_layout
@@ -456,10 +454,10 @@ pub struct Renderer {
     /// 环境管线缓存所对应的颜色格式。
     #[cfg(feature = "environment")]
     environment_pipeline_format: wgpu::TextureFormat,
-    /// 每个已注册环境材质 id 对应的绑组。
+    /// 每个已注册环境材质 id 对应的绑定组。
     #[cfg(feature = "environment")]
     environment_bind_groups: HashMap<scenekit_core::MaterialId, wgpu::BindGroup>,
-    /// 纹理/带变更是否要求重跑一次绑组重建。
+    /// 纹理/带变更是否要求重跑一次绑定组重建。
     #[cfg(feature = "environment")]
     environment_bind_groups_dirty: bool,
 }
@@ -1121,7 +1119,7 @@ impl Renderer {
         self.skin_vertex_buffers.insert(mesh_id, buffer);
     }
 
-    /// 把注册表里的皮肤数据铺进全局存储缓冲，并刷新绑组。
+    /// 把注册表里的皮肤数据铺进全局存储缓冲，并刷新绑定组。
     ///
     /// 关节矩阵与 morph 权重每帧重写（蒙皮与表情本来就是逐帧变化的），增量
     /// 只在注册表版本号推进或存储缓冲重建时重写。
@@ -1130,9 +1128,7 @@ impl Renderer {
         if demand.is_empty() {
             return;
         }
-        let rebuilt = self
-            .uniforms
-            .ensure_skin_capacity(&self.device, demand);
+        let rebuilt = self.uniforms.ensure_skin_capacity(&self.device, demand);
         let joints = self.skinning.pack_joints();
         self.uniforms.skin.write_joints(&self.queue, &joints);
         let weights = self.skinning.pack_morph_weights();
@@ -1316,7 +1312,7 @@ impl Renderer {
         self.particles.remove(system_id)
     }
 
-    /// 为粒子材质解析精灵绑组状态。
+    /// 为粒子材质解析精灵绑定组状态。
     #[cfg(feature = "particles")]
     fn resolve_particle_sprite(
         &self,
@@ -2435,7 +2431,7 @@ impl Renderer {
         }
     }
 
-    /// 纹理/带变更后重建环境绑组。
+    /// 纹理/带变更后重建环境绑定组。
     #[cfg(feature = "environment")]
     fn rebuild_environment_bind_groups(&mut self) {
         self.environment_bind_groups.clear();
@@ -2498,7 +2494,7 @@ impl Renderer {
         }
     }
 
-    /// 解析节点绘制的材质绑组：槽位纹理，或缺省时经共用材质布局取用的白纹理。
+    /// 解析节点绘制的材质绑定组：槽位纹理，或缺省时经共用材质布局取用的白纹理。
     #[cfg(feature = "nodes")]
     fn node_material_bind_group(&self, slot: &crate::NodeMaterialSlot) -> &wgpu::BindGroup {
         slot.texture
@@ -3226,7 +3222,12 @@ fn create_draw_pipelines(
 ) -> HashMap<SkinMode, wgpu::RenderPipeline> {
     [SkinMode::Plain, SkinMode::Skinned]
         .into_iter()
-        .map(|mode| (mode, create_draw_pipeline(device, color_format, uniforms, mode)))
+        .map(|mode| {
+            (
+                mode,
+                create_draw_pipeline(device, color_format, uniforms, mode),
+            )
+        })
         .collect()
 }
 
@@ -3321,7 +3322,7 @@ pub(crate) fn uniform_layout(
     })
 }
 
-/// 帧绑组：binding 0 是相机 uniform，binding 1..3 是全局皮肤存储。
+/// 帧绑定组：binding 0 是相机 uniform，binding 1..3 是全局皮肤存储。
 /// 把皮肤数据挂在 group 0 是为了不把 `max_bind_groups` 抬到 5——那会让
 /// WebGL 与低特性层的设备拿不到。
 fn frame_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
