@@ -145,7 +145,8 @@ pub fn cpu_skin(geometry: &Geometry, skin: &SkinningAttributes, final_mats: &[Ma
 
 /// 将变形目标增量按 `weights` 应用到 `geometry` 的克隆上。
 ///
-/// 目前 v1.4 仅应用位置增量；法线增量可通过扩展此函数后续添加。
+/// 位置与法线都按 `delta * weight` 累加；仅在存在法线增量时才对结果重新
+/// 归一化，因此多目标叠加与 GPU 侧「基法线 + Σ 增量」的公式保持一致。
 pub fn apply_morph(
     geometry: &Geometry,
     targets: &[crate::MorphTarget],
@@ -155,6 +156,7 @@ pub fn apply_morph(
         return geometry.clone();
     }
     let mut out = geometry.clone();
+    let mut deformed_normals = false;
     for (ti, target) in targets.iter().enumerate() {
         let w = weights.get(ti).copied().unwrap_or(0.0);
         if w == 0.0 {
@@ -164,6 +166,17 @@ pub fn apply_morph(
             if let Some(p) = out.positions.get_mut(i) {
                 *p += *delta * w;
             }
+        }
+        for (i, delta) in target.normals_delta.iter().enumerate() {
+            if let Some(n) = out.normals.get_mut(i) {
+                *n += *delta * w;
+                deformed_normals = true;
+            }
+        }
+    }
+    if deformed_normals {
+        for n in &mut out.normals {
+            *n = n.normalize();
         }
     }
     out
@@ -191,5 +204,26 @@ mod tests {
         assert_eq!(w.get(0), 1.0);
         w.set(1, -0.5);
         assert_eq!(w.get(1), 0.0);
+    }
+
+    #[test]
+    fn apply_morph_accumulates_position_and_normal_deltas() {
+        let geometry = Geometry {
+            positions: vec![Vec3::ZERO],
+            normals: vec![Vec3::Z],
+            ..Geometry::new()
+        };
+        let targets = vec![
+            crate::MorphTarget::new("a")
+                .positions_delta(vec![Vec3::X])
+                .normals_delta(vec![Vec3::new(0.0, 0.0, -1.0)]),
+            crate::MorphTarget::new("b")
+                .positions_delta(vec![Vec3::Y])
+                .normals_delta(vec![Vec3::X]),
+        ];
+        let out = apply_morph(&geometry, &targets, &[0.5, 1.0]);
+        assert_eq!(out.positions[0], Vec3::new(0.5, 1.0, 0.0));
+        // 基法线 (0,0,1) 加上 0.5*(0,0,-1) 与 1.0*(1,0,0)，再归一化。
+        assert_eq!(out.normals[0], Vec3::new(1.0, 0.0, 0.5).normalize());
     }
 }
