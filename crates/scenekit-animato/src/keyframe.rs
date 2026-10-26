@@ -6,7 +6,6 @@
 //! [`crate::mixer`] 中的混合器通过 [`crate::clip::ClipTrack`] 消费这些轨道。
 
 use alloc::vec::Vec;
-use core::f32;
 
 use scenekit_core::Color;
 use scenekit_math::{Quat, Vec3};
