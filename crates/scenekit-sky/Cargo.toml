@@ -1,0 +1,28 @@
+[package]
+name = "scenekit-sky"
+description = "scenekit 的纯 CPU 程序化天空、大气求值、太阳助手、环境贴图烘焙与接地天空盒。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-light/std", "scenekit-math/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-light/serde", "scenekit-math/serde"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-light = { workspace = true }
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "sky_cpu"
+path = "../../tests/sky_cpu.rs"

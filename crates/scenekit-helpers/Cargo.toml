@@ -17,6 +17,7 @@ std = [
     "scenekit-light/std",
     "scenekit-math/std",
     "scenekit-scene/std",
+    "scenekit-physics?/std",
 ]
 serde = [
     "dep:serde",
@@ -25,14 +26,17 @@ serde = [
     "scenekit-light/serde",
     "scenekit-math/serde",
     "scenekit-scene/serde",
+    "scenekit-physics?/serde",
 ]
 egui = ["std", "dep:egui", "scenekit-core/inspector"]
+physics = ["dep:scenekit-physics", "scenekit-physics/std"]
 
 [dependencies]
 scenekit-camera = { workspace = true }
 scenekit-core = { workspace = true }
 scenekit-light = { workspace = true }
 scenekit-math = { workspace = true }
+scenekit-physics = { workspace = true, optional = true }
 scenekit-scene = { workspace = true }
 serde = { workspace = true, optional = true }
 egui = { workspace = true, optional = true }

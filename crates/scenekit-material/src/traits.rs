@@ -85,6 +85,14 @@ pub enum ShaderKind {
     Points,
     /// 用户提供的 WGSL 着色器源码，通过稳定哈希标识。
     Custom(u64),
+    /// 实例化粒子绘制路径（scenekit v1.7「Particles」）。
+    Particles,
+    /// 泼溅混合的地形着色器（scenekit v1.8「Terrain, Sky, And Water」）。
+    Terrain,
+    /// 程序化天空背景着色器（scenekit v1.8）。
+    Sky,
+    /// Fresnel 水面着色器（scenekit v1.8）。
+    Water,
 }
 
 /// 紧凑的渲染器管线选择器。
@@ -162,6 +170,30 @@ pub const FEATURE_CUSTOM_TEXTURES: u64 = 1 << 16;
 pub const FEATURE_VERTEX_COLORS: u64 = 1 << 17;
 /// 卡通描边路径已激活。
 pub const FEATURE_OUTLINE: u64 = 1 << 18;
+
+/// 节点图驱动的材质着色器（scenekit v1.6「Shader Nodes」）。
+pub const FEATURE_NODE_GRAPH: u64 = 1 << 19;
+
+/// 粒子柔边路径已激活（scenekit v1.7「Particles」）。
+pub const FEATURE_SOFT_PARTICLES: u64 = 1 << 20;
+
+/// 粒子翻页图集动画已激活（scenekit v1.7「Particles」）。
+pub const FEATURE_FLIPBOOK: u64 = 1 << 21;
+
+/// 泼溅贴图驱动地形分层混合（scenekit v1.8）。
+pub const FEATURE_SPLAT_MAP: u64 = 1 << 22;
+
+/// 程序化天空大气评估已激活（scenekit v1.8）。
+pub const FEATURE_ATMOSPHERE: u64 = 1 << 23;
+
+/// 水面 Schlick Fresnel 反射已激活（scenekit v1.8）。
+pub const FEATURE_FRESNEL: u64 = 1 << 24;
+
+/// 水面泡沫遮罩路径已激活（scenekit v1.8）。
+pub const FEATURE_FOAM: u64 = 1 << 25;
+
+/// 水面折射目标纹理已绑定（scenekit v1.8）。
+pub const FEATURE_REFRACTION: u64 = 1 << 26;
 
 /// 无 GPU 依赖的 CPU 端材质描述。
 pub trait Material: Send + Sync + 'static {

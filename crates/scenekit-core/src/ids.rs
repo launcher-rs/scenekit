@@ -59,6 +59,17 @@ id_type!(CameraId, "摄像机资源的类型化标识符。");
 id_type!(AssetId, "导入资产包的类型化标识符。");
 id_type!(SkinId, "导入蒙皮元数据的类型化标识符。");
 id_type!(AnimationClipId, "导入动画片段的类型化标识符。");
+id_type!(ParticleSystemId, "已注册粒子系统的类型化标识符。");
+id_type!(TerrainId, "已注册地形系统的类型化标识符。");
+id_type!(SkyId, "已注册天空的类型化标识符。");
+id_type!(WaterId, "已注册水面的类型化标识符。");
+id_type!(XrSessionId, "已注册 XR 会话计划的类型化标识符。");
+id_type!(XrAnchorId, "被跟踪 XR 锚点的类型化标识符。");
+id_type!(AudioListenerId, "已注册音频监听器的类型化标识符。");
+id_type!(AudioSourceId, "已注册声源的类型化标识符。");
+id_type!(PhysicsWorldId, "已注册物理世界的类型化标识符。");
+id_type!(PhysicsBodyId, "已注册刚体的类型化标识符。");
+id_type!(ColliderId, "已注册碰撞体的类型化标识符。");
 
 #[cfg(all(test, feature = "std"))]
 mod tests {

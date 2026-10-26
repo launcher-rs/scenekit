@@ -1,0 +1,33 @@
+[package]
+name = "scenekit-terrain"
+description = "scenekit 的 CPU 地形系统：带种子的地形图、分块 LOD 网格、权重贴图、流式加载与高度采样。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-math/std", "scenekit-mesh/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde", "scenekit-mesh/serde"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+scenekit-mesh = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[bench]]
+name = "terrain_bench"
+path = "../../benches/terrain_bench.rs"
+harness = false
+
+[[test]]
+name = "terrain_chunks"
+path = "../../tests/terrain_chunks.rs"

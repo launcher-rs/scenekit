@@ -1,0 +1,31 @@
+[package]
+name = "scenekit-ui"
+description = "与渲染器无关的 scenekit 场景 UI 工具：无闪屏的叠层布局、面板栈、渲染器统计，以及面向桌面、移动与 Web 的工具控件。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-math/std"]
+serde = ["dep:serde", "scenekit-math/serde"]
+
+[dependencies]
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[bench]]
+name = "ui_bench"
+path = "../../benches/ui_bench.rs"
+harness = false
+
+[[test]]
+name = "ui_cpu"
+path = "../../tests/ui_cpu.rs"

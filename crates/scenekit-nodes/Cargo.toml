@@ -1,0 +1,39 @@
+[package]
+name = "scenekit-nodes"
+description = "scenekit 的带类型着色器节点图、节点材质与 WGSL/GLSL 后端。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-material/std", "scenekit-math/std"]
+serde = [
+    "dep:serde",
+    "scenekit-core/serde",
+    "scenekit-material/serde",
+    "scenekit-math/serde",
+]
+inspector = ["scenekit-core/inspector"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-material = { workspace = true }
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[bench]]
+name = "nodes_bench"
+path = "../../benches/nodes_bench.rs"
+harness = false
+
+[[test]]
+name = "nodes_backend"
+path = "../../tests/nodes_backend.rs"

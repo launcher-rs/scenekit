@@ -1,0 +1,28 @@
+[package]
+name = "scenekit-physics"
+description = "scenekit 的 CPU 物理桥接：刚体、碰撞体、确定性惩罚求解器世界步进、运动学角色控制器、变换同步记账与碰撞体线框调试数据。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-math/std", "scenekit-mesh/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde", "scenekit-mesh/serde"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+scenekit-mesh = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "physics_cpu"
+path = "../../tests/physics_cpu.rs"

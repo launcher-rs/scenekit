@@ -11,12 +11,13 @@ readme.workspace = true
 
 [features]
 default = ["std"]
-std = ["scenekit-core/std"]
-serde = ["dep:serde", "scenekit-core/serde"]
+std = ["scenekit-core/std", "scenekit-math/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde"]
 inspector = ["scenekit-core/inspector"]
 
 [dependencies]
 scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]

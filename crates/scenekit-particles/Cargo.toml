@@ -1,0 +1,32 @@
+[package]
+name = "scenekit-particles"
+description = "scenekit 的 CPU 端粒子系统：发射器、曲线、修改器模块、确定性模拟与渲染批次。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-math/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[bench]]
+name = "particles_bench"
+path = "../../benches/particles_bench.rs"
+harness = false
+
+[[test]]
+name = "particles_batches"
+path = "../../tests/particles_batches.rs"

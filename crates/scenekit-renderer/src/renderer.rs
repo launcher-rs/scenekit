@@ -1,6 +1,9 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use scenekit_camera::PerspectiveCamera;
+#[cfg(feature = "particles")]
+use scenekit_core::ParticleSystemId;
 use scenekit_core::{
     GpuError, LightId, MaterialId, MeshId, ScenixError, TextureId, ValidationError,
 };
@@ -13,12 +16,16 @@ use scenekit_material::{
 };
 use scenekit_math::{Mat4, Vec2, Vec3};
 use scenekit_mesh::Geometry;
+#[cfg(feature = "particles")]
+use scenekit_particles::ParticleSystem;
 use scenekit_scene::SceneGraph;
 use scenekit_texture::{Sampler, Texture2D, Texture3D, TextureCube, TextureFormat};
 
 use crate::editor_picking::EditorRenderRequest;
+#[cfg(feature = "environment")]
+use crate::environment_slots::{EnvironmentMaterial, EnvironmentShaderKind};
 use crate::gbuffer::TextureTarget;
-use crate::pass::culling::collect_visible_draws;
+use crate::pass::culling::{EnvironmentDrawSubmission, collect_visible_draws};
 use crate::pass::sort::{sort_opaque_front_to_back, sort_transparent_back_to_front};
 use crate::{EditorBufferStats, EditorBuffers, EditorPickRequest, EditorPickResult};
 use crate::{
@@ -83,12 +90,27 @@ struct TextureGpuResource {
     byte_len: u64,
 }
 
+/// Culled mesh sections plus environment draws, ready for encoding.
+type PreparedDraws = (
+    Vec<crate::DrawSubmission>,
+    Vec<crate::DrawSubmission>,
+    Vec<EnvironmentDrawSubmission>,
+    FrameStats,
+);
+
+/// Sorted draw sections for one encoded frame.
+struct RenderZones<'a> {
+    opaque: &'a [crate::DrawSubmission],
+    transparent: &'a [crate::DrawSubmission],
+    env: &'a [EnvironmentDrawSubmission],
+}
+
 #[derive(Debug)]
-struct UniformResources {
-    frame_layout: wgpu::BindGroupLayout,
-    object_layout: wgpu::BindGroupLayout,
-    material_layout: wgpu::BindGroupLayout,
-    light_layout: wgpu::BindGroupLayout,
+pub(crate) struct UniformResources {
+    pub(crate) frame_layout: wgpu::BindGroupLayout,
+    pub(crate) object_layout: wgpu::BindGroupLayout,
+    pub(crate) material_layout: wgpu::BindGroupLayout,
+    pub(crate) light_layout: wgpu::BindGroupLayout,
     frame_buffer: wgpu::Buffer,
     object_buffer: wgpu::Buffer,
     material_buffer: wgpu::Buffer,
@@ -100,9 +122,26 @@ struct UniformResources {
     object_stride: u64,
     material_stride: u64,
     draw_capacity: usize,
+    #[cfg(feature = "environment")]
+    environment_layout: wgpu::BindGroupLayout,
+    #[cfg(feature = "environment")]
+    environment_buffer: wgpu::Buffer,
+    #[cfg(feature = "environment")]
+    environment_sampler: wgpu::Sampler,
+    #[cfg(feature = "environment")]
+    environment_stride: u64,
+    #[cfg(feature = "environment")]
+    environment_capacity: usize,
 }
 
 impl UniformResources {
+    /// Shares the frame uniform buffer with secondary bind groups (the
+    /// particle group 0 binds it at slot 0 next to the params block).
+    #[cfg(feature = "particles")]
+    pub(crate) fn frame_buffer(&self) -> &wgpu::Buffer {
+        &self.frame_buffer
+    }
+
     fn new(device: &wgpu::Device) -> Self {
         let object_stride = aligned_uniform_size::<ObjectUniform>();
         let material_stride = aligned_uniform_size::<MaterialUniform>();
@@ -110,7 +149,9 @@ impl UniformResources {
         let frame_layout = uniform_layout(
             device,
             "scenekit.frame.layout",
-            wgpu::ShaderStages::VERTEX,
+            // Fragment stages read the camera position (sky/water view
+            // vectors, scenekit v1.8 environment shaders).
+            wgpu::ShaderStages::VERTEX | wgpu::ShaderStages::FRAGMENT,
             false,
         );
         let object_layout = uniform_layout(
@@ -174,6 +215,28 @@ impl UniformResources {
             &light_buffer,
             core::mem::size_of::<LightUniform>(),
         );
+        #[cfg(feature = "environment")]
+        let environment_stride =
+            crate::renderer::aligned_uniform_size::<crate::environment_slots::EnvUniformRaw>();
+        #[cfg(feature = "environment")]
+        let environment_buffer = uniform_buffer(
+            device,
+            "scenekit.environment.uniform",
+            environment_stride as usize * crate::environment_slots::ENV_DRAW_CAPACITY,
+        );
+        #[cfg(feature = "environment")]
+        let environment_layout = crate::environment_slots::create_env_layout(device);
+        #[cfg(feature = "environment")]
+        let environment_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("scenekit.environment.sampler"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
         Self {
             frame_layout,
             object_layout,
@@ -190,7 +253,57 @@ impl UniformResources {
             object_stride,
             material_stride,
             draw_capacity,
+            #[cfg(feature = "environment")]
+            environment_stride,
+            #[cfg(feature = "environment")]
+            environment_layout,
+            #[cfg(feature = "environment")]
+            environment_buffer,
+            #[cfg(feature = "environment")]
+            environment_sampler,
+            #[cfg(feature = "environment")]
+            environment_capacity: crate::environment_slots::ENV_DRAW_CAPACITY,
         }
+    }
+
+    /// Environment belt capacity growth (scenekit v1.8 `environment`
+    /// feature); returns whether bind groups must be rebuilt.
+    #[cfg(feature = "environment")]
+    fn ensure_environment_capacity(&mut self, device: &wgpu::Device, needed: usize) -> bool {
+        if needed <= self.environment_capacity {
+            return false;
+        }
+        self.environment_capacity = needed.next_power_of_two();
+        self.environment_buffer = uniform_buffer(
+            device,
+            "scenekit.environment.uniform",
+            self.environment_stride as usize * self.environment_capacity,
+        );
+        true
+    }
+
+    /// The environment uniform belt buffer.
+    #[cfg(feature = "environment")]
+    pub(crate) fn environment_buffer(&self) -> &wgpu::Buffer {
+        &self.environment_buffer
+    }
+
+    /// The environment bind-group layout.
+    #[cfg(feature = "environment")]
+    pub(crate) fn environment_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.environment_layout
+    }
+
+    /// The shared linear-clamp environment sampler.
+    #[cfg(feature = "environment")]
+    pub(crate) fn environment_sampler(&self) -> &wgpu::Sampler {
+        &self.environment_sampler
+    }
+
+    /// Aligned stride of one environment uniform belt slot.
+    #[cfg(feature = "environment")]
+    pub(crate) fn environment_stride(&self) -> u64 {
+        self.environment_stride
     }
 
     fn ensure_draw_capacity(&mut self, device: &wgpu::Device, needed: usize) -> bool {
@@ -255,6 +368,30 @@ pub struct Renderer {
     frame_index: u64,
     editor_buffers: Option<EditorBuffers>,
     editor_pick_requests: u64,
+    /// Seconds since renderer creation; node shaders read it through
+    /// `frame.resolution.z`.
+    started_at: Instant,
+    /// Node-material pipelines keyed by graph hash for the current target.
+    #[cfg(feature = "nodes")]
+    node_pipelines: HashMap<u64, wgpu::RenderPipeline>,
+    /// Color format the node-pipeline cache is valid for.
+    #[cfg(feature = "nodes")]
+    node_pipeline_format: wgpu::TextureFormat,
+    /// v1.7.0 GPU particle subsystem (draw + optional compute).
+    #[cfg(feature = "particles")]
+    particles: crate::particles::ParticleResources,
+    /// v1.8.0 environment pipelines keyed by shader kind.
+    #[cfg(feature = "environment")]
+    environment_pipelines: HashMap<EnvironmentShaderKind, wgpu::RenderPipeline>,
+    /// Color format the environment-pipeline cache is valid for.
+    #[cfg(feature = "environment")]
+    environment_pipeline_format: wgpu::TextureFormat,
+    /// Bind groups per registered environment material id.
+    #[cfg(feature = "environment")]
+    environment_bind_groups: HashMap<scenekit_core::MaterialId, wgpu::BindGroup>,
+    /// Whether texture/belt changes require a bind-group rebuild pass.
+    #[cfg(feature = "environment")]
+    environment_bind_groups_dirty: bool,
 }
 
 impl Renderer {
@@ -279,6 +416,12 @@ impl Renderer {
         let color_format = config.preferred_color_format();
         let uniforms = UniformResources::new(&device);
         let draw_pipeline = create_draw_pipeline(&device, color_format, &uniforms);
+        #[cfg(feature = "particles")]
+        let particles = crate::particles::ParticleResources::new(
+            &device,
+            color_format,
+            uniforms.frame_buffer(),
+        );
         let offscreen = TextureTarget::new(
             &device,
             "scenekit.headless.color",
@@ -318,6 +461,21 @@ impl Renderer {
             frame_index: 0,
             editor_buffers: None,
             editor_pick_requests: 0,
+            started_at: Instant::now(),
+            #[cfg(feature = "nodes")]
+            node_pipelines: HashMap::new(),
+            #[cfg(feature = "nodes")]
+            node_pipeline_format: color_format,
+            #[cfg(feature = "particles")]
+            particles,
+            #[cfg(feature = "environment")]
+            environment_pipelines: HashMap::new(),
+            #[cfg(feature = "environment")]
+            environment_pipeline_format: color_format,
+            #[cfg(feature = "environment")]
+            environment_bind_groups: HashMap::new(),
+            #[cfg(feature = "environment")]
+            environment_bind_groups_dirty: true,
         })
     }
 
@@ -330,6 +488,16 @@ impl Renderer {
         let surface_config = configure_surface(&surface, &adapter, &device, &config);
         let uniforms = UniformResources::new(&device);
         let draw_pipeline = create_draw_pipeline(&device, surface_config.format, &uniforms);
+        #[cfg(feature = "particles")]
+        let particles = crate::particles::ParticleResources::new(
+            &device,
+            surface_config.format,
+            uniforms.frame_buffer(),
+        );
+        #[cfg(feature = "nodes")]
+        let node_pipeline_format = surface_config.format;
+        #[cfg(feature = "environment")]
+        let environment_pipeline_format = surface_config.format;
         let gbuffer = GBuffer::new(&device, config.width, config.height);
         let shadow_maps = ShadowMapAtlas::new(&device, 1024, 16);
         Ok(Self {
@@ -359,6 +527,21 @@ impl Renderer {
             frame_index: 0,
             editor_buffers: None,
             editor_pick_requests: 0,
+            started_at: Instant::now(),
+            #[cfg(feature = "nodes")]
+            node_pipelines: HashMap::new(),
+            #[cfg(feature = "nodes")]
+            node_pipeline_format,
+            #[cfg(feature = "particles")]
+            particles,
+            #[cfg(feature = "environment")]
+            environment_pipelines: HashMap::new(),
+            #[cfg(feature = "environment")]
+            environment_pipeline_format,
+            #[cfg(feature = "environment")]
+            environment_bind_groups: HashMap::new(),
+            #[cfg(feature = "environment")]
+            environment_bind_groups_dirty: true,
         })
     }
 
@@ -380,6 +563,11 @@ impl Renderer {
                 configure_surface(surface, &self.adapter, &self.device, &self.config);
             self.draw_pipeline =
                 create_draw_pipeline(&self.device, surface_config.format, &self.uniforms);
+            #[cfg(feature = "nodes")]
+            {
+                self.node_pipelines.clear();
+                self.node_pipeline_format = surface_config.format;
+            }
             self.surface_config = Some(surface_config);
         } else {
             self.offscreen = Some(TextureTarget::new(
@@ -403,19 +591,41 @@ impl Renderer {
         camera: &PerspectiveCamera,
     ) -> Result<FrameStats, ScenixError> {
         let frame_context = self.frame_context(camera);
-        let (opaque, transparent, stats) = self.prepare_draws(scene, camera)?;
+        #[cfg(feature = "particles")]
+        self.write_particle_params(&frame_context, camera);
+        let (opaque, transparent, env_draws, mut stats) = self.prepare_draws(scene, camera)?;
 
-        match self.target_mode {
+        let zones = RenderZones {
+            opaque: &opaque,
+            transparent: &transparent,
+            env: &env_draws,
+        };
+        let particle_instances = match self.target_mode {
             RenderTargetMode::Headless => {
-                self.render_headless(frame_context, stats.visible_meshes, &opaque, &transparent)?;
+                self.render_headless(frame_context, stats.visible_meshes, zones)?
             }
             RenderTargetMode::Surface => {
-                self.render_surface(frame_context, stats.visible_meshes, &opaque, &transparent)?;
+                self.render_surface(frame_context, stats.visible_meshes, zones)?
             }
-        }
+        };
+        stats.particle_instances = particle_instances;
 
         self.frame_index = self.frame_index.saturating_add(1);
         Ok(stats)
+    }
+
+    /// 每帧上传一次公告板相机基底。
+    #[cfg(feature = "particles")]
+    fn write_particle_params(&mut self, frame_context: &FrameContext, camera: &PerspectiveCamera) {
+        let params = crate::particles::ParticleParamsUniform::from_camera_basis(
+            camera.position,
+            camera.target,
+            camera.up,
+            frame_context.elapsed,
+            camera.aspect,
+            self.frame_index,
+        );
+        self.particles.write_params(&self.queue, &params);
     }
 
     /// 向渲染器注册网格。
@@ -724,6 +934,188 @@ impl Renderer {
         self.skinning.unregister_morph(mesh_id)
     }
 
+    /// 注册（或替换）一个粒子系统槽位（scenekit v1.7.0，feature `particles`）。
+    ///
+    /// 仅创建槽位不会绘制任何内容：每帧通过 [`Renderer::update_particles`]
+    /// 从 [`scenekit_particles::ParticleSystem`] 喂入渲染项，或用
+    /// [`Renderer::register_particle_compute`] 将系统交给 GPU 计算路径。
+    ///
+    /// # 错误
+    /// 系统 id 为空时返回 `InvalidId`。
+    #[cfg(feature = "particles")]
+    pub fn register_particles(
+        &mut self,
+        system_id: ParticleSystemId,
+        material: &scenekit_material::ParticleMaterial,
+    ) -> Result<(), ScenixError> {
+        if system_id.is_null() {
+            return Err(ScenixError::from(ValidationError::InvalidId));
+        }
+        let sprite = self.resolve_particle_sprite(material.texture);
+        let gpu = crate::particles::GpuIo {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        self.particles
+            .store_draw_slot(&gpu, system_id, material, sprite, &[])?;
+        Ok(())
+    }
+
+    /// 上传一帧粒子渲染项（feature `particles`）。
+    ///
+    /// [`scenekit_particles::ParticleSystem::update`] 产出的渲染批次与本调用
+    /// 1:1 对应；材质色调在上传时预乘进实例颜色。
+    ///
+    /// # 错误
+    /// 系统 id 为空时返回 `InvalidId`；批次超过
+    /// [`crate::particles::PARTICLE_DRAW_LIMIT`] 时返回 `OutOfRange`。
+    #[cfg(feature = "particles")]
+    pub fn update_particles(
+        &mut self,
+        system_id: ParticleSystemId,
+        batch: &scenekit_particles::ParticleRenderBatch,
+        material: &scenekit_material::ParticleMaterial,
+    ) -> Result<(), ScenixError> {
+        if system_id.is_null() {
+            return Err(ScenixError::from(ValidationError::InvalidId));
+        }
+        let tint = material.color.to_array();
+        let instances: Vec<crate::particles::ParticleInstanceUniform> = batch
+            .items
+            .iter()
+            .map(|item| crate::particles::ParticleInstanceUniform::pack(item, tint))
+            .collect();
+        let sprite = self.resolve_particle_sprite(material.texture);
+        let gpu = crate::particles::GpuIo {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        self.particles
+            .store_draw_slot(&gpu, system_id, material, sprite, &instances)?;
+        Ok(())
+    }
+
+    /// 将 CPU 模拟的粒子池交给 GPU 计算路径（feature `particles`）。
+    ///
+    /// 系统的活动粒子一次性播种 64 字节的 GPU 池；此后每次
+    /// `simulate_particles_compute` 调用推进重力/阻尼、应用线性生命周期淡入淡出，
+    /// 并通过环形窗口重生死亡槽位。用 [`Renderer::update_particles`] 做 CPU 更新
+    /// 会将系统切回 CPU 数据源。
+    ///
+    /// # 错误
+    /// 系统 id 为空时返回 `InvalidId`；池为空时返回 `InvalidState`。
+    #[cfg(feature = "particles")]
+    pub fn register_particle_compute(
+        &mut self,
+        system_id: ParticleSystemId,
+        material: &scenekit_material::ParticleMaterial,
+        source: &ParticleSystem,
+        params: &crate::particles::ParticleComputeParams,
+    ) -> Result<(), ScenixError> {
+        if system_id.is_null() {
+            return Err(ScenixError::from(ValidationError::InvalidId));
+        }
+        let sprite = self.resolve_particle_sprite(material.texture);
+        let gpu = crate::particles::GpuIo {
+            device: &self.device,
+            queue: &self.queue,
+        };
+        self.particles
+            .store_compute_slot(&gpu, system_id, material, sprite, source, params)?;
+        Ok(())
+    }
+
+    /// 将一个 GPU 计算粒子系统推进一步（feature `particles`）。
+    ///
+    /// 派发积分 + 环形重生两个通道；下一次 [`Renderer::render`] 会自动绘制
+    /// 双重写入的实例缓冲。
+    ///
+    /// # 错误
+    /// 系统未知时返回 `InvalidId`；未注册为计算模式时返回 `InvalidState`。
+    #[cfg(feature = "particles")]
+    pub fn simulate_particles_compute(
+        &mut self,
+        system_id: ParticleSystemId,
+        params: &crate::particles::ParticleComputeParams,
+        spawn_budget: u32,
+    ) -> Result<(), ScenixError> {
+        if spawn_budget > crate::particles::PARTICLE_DRAW_LIMIT {
+            return Err(ScenixError::from(ValidationError::OutOfRange));
+        }
+        // 模拟参数（重力、阻尼、淡入淡出）完全由调用方提供；
+        // 仅将每步重生预算作为参数传入。
+        let stepped = params.with_spawn_budget(spawn_budget);
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("scenekit.particles.sim.encoder"),
+            });
+        self.particles
+            .encode_simulation(&self.queue, system_id, &stepped, &mut encoder)
+            .map_err(ScenixError::from)?;
+        self.queue.submit(Some(encoder.finish()));
+        Ok(())
+    }
+
+    /// 将 GPU 计算粒子池拷回宿主（feature `particles`）。
+    ///
+    /// 用于测试与编辑器叠层的校验钩子：在拷贝落地前阻塞设备，
+    /// 并为每个槽位填入一个 [`crate::particles::PoolItemUniform`] 到 `output`。
+    ///
+    /// # 错误
+    /// 系统未知或非计算所有时返回 `InvalidId`。
+    #[cfg(feature = "particles")]
+    pub fn read_particle_pool(
+        &self,
+        system_id: ParticleSystemId,
+        output: &mut Vec<crate::particles::PoolItemUniform>,
+    ) -> Result<(), ScenixError> {
+        self.particles
+            .read_pool(&self.device, &self.queue, system_id, output)
+            .map_err(ScenixError::from)
+    }
+
+    /// 读取计算所有粒子系统的重生环形游标（feature `particles`）。
+    ///
+    /// 游标指明下一份重生预算从何处开始扫描；诊断与测试用它验证环形行为。
+    ///
+    /// # 错误
+    /// 系统未知或非计算所有时返回 `InvalidId`。
+    #[cfg(feature = "particles")]
+    pub fn read_particle_ring(&self, system_id: ParticleSystemId) -> Result<u32, ScenixError> {
+        let mut cursor = 0_u32;
+        self.particles
+            .read_ring(&self.device, &self.queue, system_id, &mut cursor)
+            .map_err(ScenixError::from)?;
+        Ok(cursor)
+    }
+
+    /// 注销一个粒子槽位（feature `particles`）。
+    #[inline]
+    #[cfg(feature = "particles")]
+    pub fn unregister_particles(&mut self, system_id: ParticleSystemId) -> bool {
+        self.particles.remove(system_id)
+    }
+
+    /// 为粒子材质解析精灵绑组状态。
+    #[cfg(feature = "particles")]
+    fn resolve_particle_sprite(
+        &self,
+        texture_id: Option<TextureId>,
+    ) -> crate::particles::SpriteGroup {
+        use crate::particles::SpriteGroup;
+
+        let resource = texture_id.and_then(|id| self.texture_resources.get(&id));
+        match (texture_id, resource) {
+            (Some(_), Some(resource)) => SpriteGroup::Texture(self.particles.texture_group(
+                &self.device,
+                &resource.sampler,
+                &resource.view,
+            )),
+            _ => SpriteGroup::Fallback(self.particles.fallback_group(&self.device)),
+        }
+    }
+
     /// 返回 GPU 蒙皮注册表（v1.4.0）。
     #[inline]
     pub fn skinning(&self) -> &crate::skinning::GpuSkinningRegistry {
@@ -820,15 +1212,21 @@ impl Renderer {
             )
         };
         let frame_context = self.frame_context(camera);
-        let (opaque, transparent, stats) = self.prepare_draws(scene, camera)?;
-        self.render_to_final_view(
+        #[cfg(feature = "particles")]
+        self.write_particle_params(&frame_context, camera);
+        let (opaque, transparent, env_draws, mut stats) = self.prepare_draws(scene, camera)?;
+        let particle_instances = self.render_to_final_view(
             &view,
             format,
             frame_context,
             stats.visible_meshes,
-            &opaque,
-            &transparent,
+            RenderZones {
+                opaque: &opaque,
+                transparent: &transparent,
+                env: &env_draws,
+            },
         )?;
+        stats.particle_instances = particle_instances;
         self.frame_index = self.frame_index.saturating_add(1);
         Ok(stats)
     }
@@ -1078,15 +1476,8 @@ impl Renderer {
         &self,
         scene: &SceneGraph,
         camera: &PerspectiveCamera,
-    ) -> Result<
-        (
-            Vec<crate::DrawSubmission>,
-            Vec<crate::DrawSubmission>,
-            FrameStats,
-        ),
-        ScenixError,
-    > {
-        let (mut draws, culling_stats) =
+    ) -> Result<PreparedDraws, ScenixError> {
+        let (mut draws, env_draws, culling_stats) =
             collect_visible_draws(scene, &self.gpu_scene, camera).map_err(ScenixError::from)?;
         let mut opaque = Vec::new();
         let mut transparent = Vec::new();
@@ -1108,19 +1499,21 @@ impl Renderer {
             opaque_draws: opaque.len() as u32,
             transparent_draws: transparent.len() as u32,
             lights: self.gpu_scene.light_count() as u32,
+            particle_instances: 0,
             target_mode: Some(self.target_mode),
+            scene_environments: culling_stats.scene_environments,
+            visible_environments: culling_stats.visible_environments,
         };
 
-        Ok((opaque, transparent, stats))
+        Ok((opaque, transparent, env_draws, stats))
     }
 
     fn render_headless(
         &mut self,
         frame_context: FrameContext,
         visible_meshes: u32,
-        opaque: &[crate::DrawSubmission],
-        transparent: &[crate::DrawSubmission],
-    ) -> Result<(), ScenixError> {
+        zones: RenderZones<'_>,
+    ) -> Result<u32, ScenixError> {
         #[cfg(feature = "post")]
         let color_format = self.config.preferred_color_format();
         #[cfg(feature = "post")]
@@ -1137,12 +1530,13 @@ impl Renderer {
                     .unwrap()
                     .texture()
                     .create_view(&wgpu::TextureViewDescriptor::default());
-                self.render_scene_to_view(
+                let particle_instances = self.render_scene_to_view(
                     &source_view,
                     frame_context,
                     visible_meshes,
-                    opaque,
-                    transparent,
+                    zones.opaque,
+                    zones.transparent,
+                    zones.env,
                 );
                 let final_view = self
                     .offscreen
@@ -1162,7 +1556,7 @@ impl Renderer {
                     &final_view,
                     context,
                 )?;
-                return Ok(());
+                return Ok(particle_instances);
             }
         }
 
@@ -1172,17 +1566,23 @@ impl Renderer {
             .ok_or(ScenixError::Gpu(GpuError::Init))?
             .texture()
             .create_view(&wgpu::TextureViewDescriptor::default());
-        self.render_scene_to_view(&view, frame_context, visible_meshes, opaque, transparent);
-        Ok(())
+        let particle_instances = self.render_scene_to_view(
+            &view,
+            frame_context,
+            visible_meshes,
+            zones.opaque,
+            zones.transparent,
+            zones.env,
+        );
+        Ok(particle_instances)
     }
 
     fn render_surface(
         &mut self,
         frame_context: FrameContext,
         visible_meshes: u32,
-        opaque: &[crate::DrawSubmission],
-        transparent: &[crate::DrawSubmission],
-    ) -> Result<(), ScenixError> {
+        zones: RenderZones<'_>,
+    ) -> Result<u32, ScenixError> {
         let surface = self
             .surface
             .as_ref()
@@ -1191,12 +1591,12 @@ impl Renderer {
             wgpu::CurrentSurfaceTexture::Success(frame)
             | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
             wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(());
+                return Ok(0);
             }
             wgpu::CurrentSurfaceTexture::Outdated | wgpu::CurrentSurfaceTexture::Lost => {
                 let config = configure_surface(surface, &self.adapter, &self.device, &self.config);
                 self.surface_config = Some(config);
-                return Ok(());
+                return Ok(0);
             }
             wgpu::CurrentSurfaceTexture::Validation => {
                 return Err(ScenixError::Gpu(GpuError::Unsupported));
@@ -1209,16 +1609,10 @@ impl Renderer {
             || self.config.preferred_color_format(),
             |config| config.format,
         );
-        self.render_to_final_view(
-            &view,
-            format,
-            frame_context,
-            visible_meshes,
-            opaque,
-            transparent,
-        )?;
+        let particle_instances =
+            self.render_to_final_view(&view, format, frame_context, visible_meshes, zones)?;
         self.queue.present(frame);
-        Ok(())
+        Ok(particle_instances)
     }
 
     fn render_to_final_view(
@@ -1227,9 +1621,8 @@ impl Renderer {
         #[cfg_attr(not(feature = "post"), allow(unused_variables))] format: wgpu::TextureFormat,
         frame_context: FrameContext,
         visible_meshes: u32,
-        opaque: &[crate::DrawSubmission],
-        transparent: &[crate::DrawSubmission],
-    ) -> Result<(), ScenixError> {
+        zones: RenderZones<'_>,
+    ) -> Result<u32, ScenixError> {
         #[cfg(feature = "post")]
         {
             if self
@@ -1244,12 +1637,13 @@ impl Renderer {
                     .unwrap()
                     .texture()
                     .create_view(&wgpu::TextureViewDescriptor::default());
-                self.render_scene_to_view(
+                let particle_instances = self.render_scene_to_view(
                     &source_view,
                     frame_context,
                     visible_meshes,
-                    opaque,
-                    transparent,
+                    zones.opaque,
+                    zones.transparent,
+                    zones.env,
                 );
                 let context = scenekit_post::PostContext {
                     frame_index: self.frame_index,
@@ -1263,12 +1657,19 @@ impl Renderer {
                     view,
                     context,
                 )?;
-                return Ok(());
+                return Ok(particle_instances);
             }
         }
 
-        self.render_scene_to_view(view, frame_context, visible_meshes, opaque, transparent);
-        Ok(())
+        let particle_instances = self.render_scene_to_view(
+            view,
+            frame_context,
+            visible_meshes,
+            zones.opaque,
+            zones.transparent,
+            zones.env,
+        );
+        Ok(particle_instances)
     }
 
     #[cfg(feature = "post")]
@@ -1300,7 +1701,8 @@ impl Renderer {
         visible_meshes: u32,
         opaque: &[crate::DrawSubmission],
         transparent: &[crate::DrawSubmission],
-    ) {
+        env_draws: &[EnvironmentDrawSubmission],
+    ) -> u32 {
         let frame_uniform = FrameUniform {
             view_projection: mat4_uniform(frame_context.view_projection),
             camera_position_frame: [
@@ -1312,7 +1714,7 @@ impl Renderer {
             resolution: [
                 frame_context.resolution.x,
                 frame_context.resolution.y,
-                1.0 / frame_context.resolution.x.max(1.0),
+                frame_context.elapsed,
                 1.0 / frame_context.resolution.y.max(1.0),
             ],
         };
@@ -1328,20 +1730,48 @@ impl Renderer {
             bytemuck::bytes_of(&light_uniform),
         );
         let draw_count = opaque.len() + transparent.len();
-        if self.uniforms.ensure_draw_capacity(&self.device, draw_count) {
+        // Environment object uniforms append after the mesh slots.
+        #[cfg(feature = "environment")]
+        let env_count = env_draws.len();
+        #[cfg(not(feature = "environment"))]
+        let env_count = 0_usize;
+        if self
+            .uniforms
+            .ensure_draw_capacity(&self.device, draw_count + env_count)
+        {
             self.rebuild_material_texture_bind_groups();
         }
-        let mut object_bytes = vec![0_u8; self.uniforms.object_stride as usize * draw_count.max(1)];
+        // Environment belt growth + stale bind groups are settled before
+        // uniforms are packed so draws never reference a dead buffer.
+        #[cfg(feature = "environment")]
+        if self
+            .uniforms
+            .ensure_environment_capacity(&self.device, env_draws.len())
+        {
+            self.environment_bind_groups_dirty = true;
+        }
+        #[cfg(feature = "environment")]
+        if self.environment_bind_groups_dirty {
+            self.rebuild_environment_bind_groups();
+        }
+        let mut object_bytes =
+            vec![0_u8; self.uniforms.object_stride as usize * (draw_count + env_count).max(1)];
         let mut material_bytes =
             vec![0_u8; self.uniforms.material_stride as usize * draw_count.max(1)];
         for (draw_index, draw) in opaque.iter().chain(transparent.iter()).enumerate() {
-            let Some(material) = self.gpu_scene.material(draw.material_id) else {
-                continue;
+            let material_uniform = match self.gpu_scene.material(draw.material_id) {
+                Some(material) => material_uniform(material),
+                #[cfg(feature = "nodes")]
+                None => match self.gpu_scene.node_material(draw.material_id) {
+                    Some(slot) => crate::node_material::node_material_uniform(slot),
+                    None => continue,
+                },
+                #[cfg(not(feature = "nodes"))]
+                None => continue,
             };
             let object_uniform = ObjectUniform {
                 world: mat4_uniform(draw.world_matrix),
             };
-            let material_uniform = material_uniform(material);
             let object_offset = self.uniforms.object_stride as usize * draw_index;
             let material_offset = self.uniforms.material_stride as usize * draw_index;
             object_bytes[object_offset..object_offset + core::mem::size_of::<ObjectUniform>()]
@@ -1350,11 +1780,53 @@ impl Renderer {
                 [material_offset..material_offset + core::mem::size_of::<MaterialUniform>()]
                 .copy_from_slice(bytemuck::bytes_of(&material_uniform));
         }
-        if draw_count > 0 {
+        // Environment object uniforms land in slots `[draw_count,
+        // draw_count + env_count)` of the shared object belt.
+        #[cfg(feature = "environment")]
+        if !env_draws.is_empty() {
+            let stride = self.uniforms.object_stride as usize;
+            for (belt_index, env) in env_draws.iter().enumerate() {
+                let env_uniform = ObjectUniform {
+                    world: mat4_uniform(env.world_matrix),
+                };
+                let offset = stride * (draw_count + belt_index);
+                object_bytes[offset..offset + core::mem::size_of::<ObjectUniform>()]
+                    .copy_from_slice(bytemuck::bytes_of(&env_uniform));
+            }
+        }
+        if draw_count + env_count > 0 {
             self.queue
                 .write_buffer(&self.uniforms.object_buffer, 0, &object_bytes);
+        }
+        if draw_count > 0 {
             self.queue
                 .write_buffer(&self.uniforms.material_buffer, 0, &material_bytes);
+        }
+        // Node pipelines must exist before the first node draw is submitted.
+        #[cfg(feature = "nodes")]
+        {
+            self.ensure_node_pipelines(opaque);
+            self.ensure_node_pipelines(transparent);
+        }
+        // Environment pipelines + uniform belt packing.
+        #[cfg(feature = "environment")]
+        {
+            self.ensure_environment_pipelines(env_draws);
+        }
+        #[cfg(feature = "environment")]
+        if !env_draws.is_empty() {
+            let stride = self.uniforms.environment_stride() as usize;
+            let mut env_bytes = vec![0_u8; stride * env_draws.len()];
+            for (belt_index, env) in env_draws.iter().enumerate() {
+                let Some(slot) = self.gpu_scene.environment(env.material_id) else {
+                    continue;
+                };
+                let payload = slot.uniform();
+                let offset = stride * belt_index;
+                env_bytes[offset..offset + payload.len()].copy_from_slice(payload);
+            }
+            self.queue
+                .write_buffer(self.uniforms.environment_buffer(), 0, &env_bytes);
         }
 
         let clear = if visible_meshes > 0 {
@@ -1372,6 +1844,7 @@ impl Renderer {
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("scenekit.frame.encoder"),
             });
+        let particle_instances;
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("scenekit.frame.clear"),
@@ -1396,37 +1869,403 @@ impl Renderer {
                 occlusion_query_set: None,
                 multiview_mask: None,
             });
-            if visible_meshes > 0 {
-                pass.set_pipeline(&self.draw_pipeline);
+            if visible_meshes > 0 || !env_draws.is_empty() {
                 pass.set_bind_group(0, &self.uniforms.frame_bind_group, &[]);
                 pass.set_bind_group(3, &self.uniforms.light_bind_group, &[]);
-                for (draw_index, draw) in opaque.iter().chain(transparent.iter()).enumerate() {
-                    let Some(mesh) = self.gpu_scene.mesh(draw.mesh_id) else {
-                        continue;
-                    };
-                    let Some(material) = self.gpu_scene.material(draw.material_id) else {
-                        continue;
-                    };
-                    pass.set_bind_group(
-                        1,
-                        &self.uniforms.object_bind_group,
-                        &[(draw_index as u64 * self.uniforms.object_stride) as u32],
-                    );
-                    pass.set_bind_group(
-                        2,
-                        self.material_bind_group(material),
-                        &[(draw_index as u64 * self.uniforms.material_stride) as u32],
-                    );
-                    pass.set_vertex_buffer(0, mesh.vertex_buffer().slice(..));
-                    pass.set_index_buffer(
-                        mesh.index_buffer().slice(..),
-                        mesh.packed().index_format.to_wgpu(),
-                    );
-                    pass.draw_indexed(0..mesh.packed().index_count, 0, 0..1);
-                }
+            }
+            // Node draws rotate pipelines; built-ins share one pipeline. A
+            // fresh render pass binds no pipeline, so the first draw must
+            // always bind one: start pessimistic, not optimistic.
+            let mut node_pipeline_hash: Option<u64> = None;
+            let mut pipeline_is_builtin = false;
+
+            // Sky backgrounds paint behind opaque geometry.
+            #[cfg(feature = "environment")]
+            self.encode_environment_section(
+                &mut pass,
+                env_draws,
+                EnvironmentShaderKind::Sky,
+                draw_count,
+                &mut pipeline_is_builtin,
+            );
+            if visible_meshes > 0 {
+                self.encode_mesh_range(
+                    &mut pass,
+                    opaque,
+                    0,
+                    &mut node_pipeline_hash,
+                    &mut pipeline_is_builtin,
+                );
+            }
+            // Terrain splats land with opaque geometry.
+            #[cfg(feature = "environment")]
+            self.encode_environment_section(
+                &mut pass,
+                env_draws,
+                EnvironmentShaderKind::Terrain,
+                draw_count,
+                &mut pipeline_is_builtin,
+            );
+            if visible_meshes > 0 {
+                self.encode_mesh_range(
+                    &mut pass,
+                    transparent,
+                    opaque.len(),
+                    &mut node_pipeline_hash,
+                    &mut pipeline_is_builtin,
+                );
+            }
+            // Water alpha-blends over everything mesh-side.
+            #[cfg(feature = "environment")]
+            self.encode_environment_section(
+                &mut pass,
+                env_draws,
+                EnvironmentShaderKind::Water,
+                draw_count,
+                &mut pipeline_is_builtin,
+            );
+            let _ = pipeline_is_builtin;
+
+            // Particle billboards encode after meshes so they blend over the
+            // lit scene while depth-testing against it.
+            #[cfg(feature = "particles")]
+            {
+                particle_instances = self.particles.encode_frame(&mut pass);
+            }
+            #[cfg(not(feature = "particles"))]
+            {
+                particle_instances = 0_u32;
             }
         }
         self.queue.submit(Some(encoder.finish()));
+        particle_instances
+    }
+
+    /// Encodes one contiguous slice of mesh draws (legacy rotation logic).
+    fn encode_mesh_range(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        draws: &[crate::DrawSubmission],
+        first_draw_index: usize,
+        #[cfg_attr(not(feature = "nodes"), allow(unused_variables))]
+        node_pipeline_hash: &mut Option<u64>,
+        pipeline_is_builtin: &mut bool,
+    ) {
+        for (offset, draw) in draws.iter().enumerate() {
+            let draw_index = first_draw_index + offset;
+            let Some(mesh) = self.gpu_scene.mesh(draw.mesh_id) else {
+                continue;
+            };
+            let material = self.gpu_scene.material(draw.material_id);
+            #[cfg(feature = "nodes")]
+            if material.is_none() && !self.node_pipelines.is_empty() {
+                let Some(slot) = self.gpu_scene.node_material(draw.material_id) else {
+                    continue;
+                };
+                let Some(pipeline) = self.node_pipelines.get(&slot.shader_hash) else {
+                    continue;
+                };
+                if !*pipeline_is_builtin || *node_pipeline_hash != Some(slot.shader_hash) {
+                    pass.set_pipeline(pipeline);
+                    *pipeline_is_builtin = false;
+                }
+                *node_pipeline_hash = Some(slot.shader_hash);
+                pass.set_bind_group(
+                    1,
+                    &self.uniforms.object_bind_group,
+                    &[(draw_index as u64 * self.uniforms.object_stride) as u32],
+                );
+                pass.set_bind_group(
+                    2,
+                    self.node_material_bind_group(slot),
+                    &[(draw_index as u64 * self.uniforms.material_stride) as u32],
+                );
+                pass.set_vertex_buffer(0, mesh.vertex_buffer().slice(..));
+                pass.set_index_buffer(
+                    mesh.index_buffer().slice(..),
+                    mesh.packed().index_format.to_wgpu(),
+                );
+                pass.draw_indexed(0..mesh.packed().index_count, 0, 0..1);
+                continue;
+            }
+            let Some(material) = material else {
+                continue;
+            };
+            #[cfg(feature = "nodes")]
+            if node_pipeline_hash.is_some() {
+                pass.set_pipeline(&self.draw_pipeline);
+                *node_pipeline_hash = None;
+            }
+            if !*pipeline_is_builtin {
+                pass.set_pipeline(&self.draw_pipeline);
+                *pipeline_is_builtin = true;
+            }
+            pass.set_bind_group(
+                1,
+                &self.uniforms.object_bind_group,
+                &[(draw_index as u64 * self.uniforms.object_stride) as u32],
+            );
+            pass.set_bind_group(
+                2,
+                self.material_bind_group(material),
+                &[(draw_index as u64 * self.uniforms.material_stride) as u32],
+            );
+            pass.set_vertex_buffer(0, mesh.vertex_buffer().slice(..));
+            pass.set_index_buffer(
+                mesh.index_buffer().slice(..),
+                mesh.packed().index_format.to_wgpu(),
+            );
+            pass.draw_indexed(0..mesh.packed().index_count, 0, 0..1);
+        }
+    }
+
+    /// Encodes the environment draws of one shader kind in belt order.
+    #[cfg(feature = "environment")]
+    fn encode_environment_section(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        env_draws: &[EnvironmentDrawSubmission],
+        wanted: EnvironmentShaderKind,
+        object_slot_base: usize,
+        pipeline_is_builtin: &mut bool,
+    ) {
+        for (belt_index, env) in env_draws.iter().enumerate() {
+            let Some(slot) = self.gpu_scene.environment(env.material_id) else {
+                continue;
+            };
+            if slot.kind() != wanted {
+                continue;
+            }
+            let Some(group) = self.environment_bind_groups.get(&env.material_id) else {
+                continue;
+            };
+            let Some(pipeline) = self.environment_pipelines.get(&wanted) else {
+                continue;
+            };
+            pass.set_pipeline(pipeline);
+            *pipeline_is_builtin = false;
+            pass.set_bind_group(
+                1,
+                &self.uniforms.object_bind_group,
+                &[((object_slot_base + belt_index) as u64 * self.uniforms.object_stride) as u32],
+            );
+            pass.set_bind_group(
+                2,
+                group,
+                &[(belt_index as u64 * self.uniforms.environment_stride()) as u32],
+            );
+            let mesh = slot.mesh();
+            pass.set_vertex_buffer(0, mesh.vertex_buffer().slice(..));
+            pass.set_index_buffer(
+                mesh.index_buffer().slice(..),
+                mesh.packed().index_format.to_wgpu(),
+            );
+            pass.draw_indexed(0..mesh.packed().index_count, 0, 0..1);
+        }
+    }
+
+    /// Registers a shader-node material (scenekit v1.6.0) generated from a
+    /// validated `scenekit-nodes` graph.
+    ///
+    /// The node material is stored in the parallel node-slot registry: draws
+    /// resolve their pixel state from the shared material layout while the
+    /// pipeline rotates between the built-in shader and the generated WGSL
+    /// module. Textures must be registered separately through
+    /// [`Renderer::register_texture2d`].
+    ///
+    /// # Errors
+    /// Returns `InvalidId` for a null material id and `InvalidState` when the
+    /// graph produces a node diagnostic.
+    #[cfg(feature = "nodes")]
+    pub fn register_node_material(
+        &mut self,
+        material_id: MaterialId,
+        material: &scenekit_nodes::NodeMaterial,
+    ) -> Result<(), ScenixError> {
+        if material_id.is_null() {
+            return Err(ScenixError::from(ValidationError::InvalidId));
+        }
+        if !material.validate().is_empty() {
+            return Err(ScenixError::from(ValidationError::InvalidState));
+        }
+        let program = scenekit_nodes::generate_material_wgsl(
+            material,
+            &scenekit_nodes::WgslOptions::default(),
+        )
+        .map_err(|_| ScenixError::from(ValidationError::InvalidState))?;
+        let shader_hash = match material.pipeline_key().shader {
+            scenekit_material::ShaderKind::Custom(hash) => hash,
+            _ => return Err(ScenixError::from(ValidationError::InvalidState)),
+        };
+        let slot = crate::NodeMaterialSlot {
+            shader_hash,
+            wgsl_source: program.into_source(),
+            texture: material.texture(),
+            base_color: material.base_color(),
+            emissive: material.emissive(),
+            metallic: material.metallic(),
+            roughness: material.roughness(),
+            alpha_cutoff: material.alpha_cutoff().unwrap_or(-1.0),
+            alpha_mode: material.alpha_mode(),
+            double_sided: material.double_sided(),
+            feature_bits: material.feature_bits(),
+        };
+        self.gpu_scene
+            .register_node_material(material_id, slot)
+            .map_err(ScenixError::from)
+    }
+
+    /// Removes a shader-node material slot.
+    #[cfg(feature = "nodes")]
+    pub fn unregister_node_material(&mut self, material_id: MaterialId) -> bool {
+        self.gpu_scene.unregister_node_material(material_id)
+    }
+
+    /// Registers an environment material (scenekit v1.8.0 `environment`
+    /// feature).
+    ///
+    /// Environment draws fill their own uniform belt and pipeline family;
+    /// terrain slots carry the packed chunk geometry, sky slots use the
+    /// internally generated dome, and water slots use the internally
+    /// generated flat patch displaced by the CPU wave-field parameters.
+    ///
+    /// # Errors
+    /// Returns `InvalidId` for a null material id and any geometry
+    /// packing/validation error surfaced by the CPU scene data.
+    #[cfg(feature = "environment")]
+    pub fn register_environment(
+        &mut self,
+        material_id: MaterialId,
+        environment: EnvironmentMaterial<'_>,
+    ) -> Result<(), ScenixError> {
+        if material_id.is_null() {
+            return Err(ScenixError::from(scenekit_core::ValidationError::InvalidId));
+        }
+        let slot = match environment {
+            EnvironmentMaterial::Terrain(material, geometry) => {
+                crate::environment_slots::build_terrain_slot(&self.device, material, geometry)
+            }
+            EnvironmentMaterial::Sky(material) => {
+                crate::environment_slots::build_sky_slot(&self.device, material)
+            }
+            EnvironmentMaterial::Water(material, waves) => {
+                crate::environment_slots::build_water_slot(&self.device, material, waves)
+            }
+        }
+        .map_err(ScenixError::from)?;
+        self.gpu_scene
+            .register_environment(material_id, slot)
+            .map_err(ScenixError::from)?;
+        self.environment_bind_groups.remove(&material_id);
+        self.environment_bind_groups_dirty = true;
+        Ok(())
+    }
+
+    /// Removes an environment slot.
+    #[cfg(feature = "environment")]
+    pub fn unregister_environment(&mut self, material_id: MaterialId) -> bool {
+        self.environment_bind_groups.remove(&material_id);
+        self.gpu_scene.unregister_environment(material_id)
+    }
+
+    /// Number of registered environment slots.
+    #[cfg(feature = "environment")]
+    #[inline]
+    pub fn environment_count(&self) -> usize {
+        self.gpu_scene.environment_count()
+    }
+
+    /// Builds missing environment pipelines before the frame draw loop.
+    #[cfg(feature = "environment")]
+    fn ensure_environment_pipelines(&mut self, env_draws: &[EnvironmentDrawSubmission]) {
+        for env in env_draws {
+            let Some(slot) = self.gpu_scene.environment(env.material_id) else {
+                continue;
+            };
+            let kind = slot.kind();
+            self.environment_pipelines.entry(kind).or_insert_with(|| {
+                crate::environment_slots::create_env_pipeline(
+                    &self.device,
+                    &self.uniforms,
+                    kind,
+                    self.environment_pipeline_format,
+                )
+            });
+        }
+    }
+
+    /// Rebuilds environment bind groups after texture/belt changes.
+    #[cfg(feature = "environment")]
+    fn rebuild_environment_bind_groups(&mut self) {
+        self.environment_bind_groups.clear();
+        for (material_id, slot) in self.gpu_scene.environments() {
+            let textures = slot.textures();
+            let group = crate::environment_slots::create_env_bind_group(
+                &self.device,
+                self.uniforms.environment_layout(),
+                self.uniforms.environment_buffer(),
+                self.uniforms.environment_sampler(),
+                &self.environment_view(textures[0]),
+                &self.environment_view(textures[1]),
+            );
+            self.environment_bind_groups.insert(*material_id, group);
+        }
+        self.environment_bind_groups_dirty = false;
+    }
+
+    /// Resolves a slot texture into a sampled view; missing textures fall
+    /// back to a shared neutral 1x1 view.
+    #[cfg(feature = "environment")]
+    fn environment_view(&self, texture_id: Option<TextureId>) -> wgpu::TextureView {
+        let source = texture_id
+            .and_then(|texture_id| self.render_targets.get(&texture_id))
+            .map(|target| {
+                target
+                    .texture()
+                    .create_view(&wgpu::TextureViewDescriptor::default())
+            })
+            .or_else(|| {
+                texture_id
+                    .and_then(|texture_id| self.texture_resources.get(&texture_id))
+                    .map(|resource| resource.view.clone())
+            });
+        source.unwrap_or_else(|| wgpu_device_texture_neutral_view(&self.device))
+    }
+
+    /// Builds missing node pipelines before the frame draw loop. Runs once
+    /// per distinct graph hash; pipelines survive across frames.
+    #[cfg(feature = "nodes")]
+    fn ensure_node_pipelines(&mut self, draws: &[crate::DrawSubmission]) {
+        if self.gpu_scene.node_material_count() == 0 {
+            return;
+        }
+        for draw in draws {
+            if self.gpu_scene.material(draw.material_id).is_some() {
+                continue;
+            }
+            let Some(slot) = self.gpu_scene.node_material(draw.material_id) else {
+                continue;
+            };
+            let hash = slot.shader_hash;
+            self.node_pipelines.entry(hash).or_insert_with(|| {
+                crate::node_material::create_node_pipeline(
+                    &self.device,
+                    &self.uniforms,
+                    &slot.wgsl_source,
+                    self.node_pipeline_format,
+                )
+            });
+        }
+    }
+
+    /// Resolves the material bind group for a node draw: the slot texture,
+    /// or the default white texture through the shared material layout.
+    #[cfg(feature = "nodes")]
+    fn node_material_bind_group(&self, slot: &crate::NodeMaterialSlot) -> &wgpu::BindGroup {
+        slot.texture
+            .and_then(|texture_id| self.texture_resources.get(&texture_id))
+            .and_then(|resource| resource.material_bind_group.as_ref())
+            .unwrap_or(&self.uniforms.material_bind_group)
     }
 
     fn frame_context(&self, camera: &PerspectiveCamera) -> FrameContext {
@@ -1437,10 +2276,11 @@ impl Renderer {
             projection: camera.projection_matrix(),
             view_projection: camera.view_projection(),
             camera_position: camera.position,
+            elapsed: self.started_at.elapsed().as_secs_f32(),
         }
     }
 
-    fn material_bind_group(&self, material: &RendererMaterial) -> &wgpu::BindGroup {
+    pub(crate) fn material_bind_group(&self, material: &RendererMaterial) -> &wgpu::BindGroup {
         material_albedo_texture(material)
             .and_then(|texture_id| self.texture_resources.get(&texture_id))
             .and_then(|resource| resource.material_bind_group.as_ref())
@@ -1578,7 +2418,28 @@ impl Renderer {
     }
 }
 
-fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
+/// A shared neutral (white) texture view for environment slots with no
+/// texture bound.
+#[cfg(feature = "environment")]
+fn wgpu_device_texture_neutral_view(device: &wgpu::Device) -> wgpu::TextureView {
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("scenekit.environment.neutral"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    texture.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
+pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
     match material {
         RendererMaterial::Pbr(material) => MaterialUniform::new(
             material.albedo,
@@ -1946,7 +2807,7 @@ fn to_wgpu_mipmap_filter_mode(filter: scenekit_texture::FilterMode) -> wgpu::Mip
     }
 }
 
-fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
+pub(crate) fn material_layout(device: &wgpu::Device) -> wgpu::BindGroupLayout {
     device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scenekit.material.preview.layout"),
         entries: &[
@@ -2176,7 +3037,7 @@ fn create_draw_pipeline(
     })
 }
 
-fn uniform_layout(
+pub(crate) fn uniform_layout(
     device: &wgpu::Device,
     label: &'static str,
     visibility: wgpu::ShaderStages,
@@ -2197,7 +3058,11 @@ fn uniform_layout(
     })
 }
 
-fn uniform_buffer(device: &wgpu::Device, label: &'static str, size: usize) -> wgpu::Buffer {
+pub(crate) fn uniform_buffer(
+    device: &wgpu::Device,
+    label: &'static str,
+    size: usize,
+) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
         size: size.max(1) as u64,
@@ -2206,7 +3071,7 @@ fn uniform_buffer(device: &wgpu::Device, label: &'static str, size: usize) -> wg
     })
 }
 
-fn uniform_bind_group(
+pub(crate) fn uniform_bind_group(
     device: &wgpu::Device,
     label: &'static str,
     layout: &wgpu::BindGroupLayout,
@@ -2227,7 +3092,7 @@ fn uniform_bind_group(
     })
 }
 
-fn aligned_uniform_size<T>() -> u64 {
+pub(crate) fn aligned_uniform_size<T>() -> u64 {
     let size = core::mem::size_of::<T>() as u64;
     (size + 255) & !255
 }

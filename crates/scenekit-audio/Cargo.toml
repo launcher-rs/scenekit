@@ -1,0 +1,27 @@
+[package]
+name = "scenekit-audio"
+description = "scenekit 的 CPU 音频系统：位置化监听器与声源、距离衰减、等功率声像、指向圆锥、多普勒频移、流式缓冲与 PCM 分析器。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-math/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde"]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "audio_cpu"
+path = "../../tests/audio_cpu.rs"

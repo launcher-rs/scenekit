@@ -2,7 +2,10 @@ use alloc::string::String;
 
 #[cfg(feature = "std")]
 use scenekit_core::Named;
-use scenekit_core::{CameraId, LightId, MaterialId, MeshId};
+use scenekit_core::{
+    AudioListenerId, AudioSourceId, CameraId, ColliderId, LightId, MaterialId, MeshId,
+    ParticleSystemId, PhysicsBodyId, SkyId, TerrainId, WaterId, XrAnchorId,
+};
 use scenekit_math::Transform;
 
 use crate::Sprite;
@@ -35,6 +38,51 @@ pub enum NodeKind {
     },
     /// 精灵附件。
     Sprite(Sprite),
+    /// 粒子系统附件。
+    Particles {
+        /// 粒子系统资源标识符。
+        system_id: ParticleSystemId,
+    },
+    /// 由 CPU 高度网格驱动的地形可渲染对象（scenekit v1.8）。
+    Terrain {
+        /// 地形网格标识符。
+        terrain_id: TerrainId,
+        /// 环境/泼溅材质标识符。
+        material_id: MaterialId,
+    },
+    /// 天空背景穹顶（scenekit v1.8）。
+    Sky {
+        /// 天空模型标识符。
+        sky_id: SkyId,
+        /// 天空材质标识符。
+        material_id: MaterialId,
+    },
+    /// 水面片块（scenekit v1.8）。
+    Water {
+        /// 水面标识符。
+        water_id: WaterId,
+        /// 水面材质标识符。
+        material_id: MaterialId,
+    },
+    /// 可供世界内容钉附的已追踪 XR 锚点（scenekit v1.9）。
+    XrAnchor {
+        /// XR 锚点标识符。
+        anchor_id: XrAnchorId,
+    },
+    /// 位置音频源附件（scenekit v1.9）。
+    AudioSource {
+        /// 音频源标识符。
+        source_id: AudioSourceId,
+        /// 听到该源的可选监听者。
+        listener_id: AudioListenerId,
+    },
+    /// 由 CPU 桥接驱动、被追踪选中的刚体（scenekit v1.9）。
+    PhysicsBody {
+        /// 物理刚体标识符。
+        body_id: PhysicsBodyId,
+        /// 附加到刚体的可选碰撞体标识符。
+        collider_id: ColliderId,
+    },
 }
 
 /// 节点的公共、用户可编辑的场景数据。
@@ -97,6 +145,75 @@ impl SceneNode {
     #[inline]
     pub fn camera(name: impl Into<String>, camera_id: CameraId) -> Self {
         Self::new(name).kind(NodeKind::Camera { camera_id })
+    }
+
+    /// 创建一个粒子系统节点。
+    #[inline]
+    pub fn particles(name: impl Into<String>, system_id: ParticleSystemId) -> Self {
+        Self::new(name).kind(NodeKind::Particles { system_id })
+    }
+
+    /// 创建一个地形节点。
+    #[inline]
+    pub fn terrain(
+        name: impl Into<String>,
+        terrain_id: TerrainId,
+        material_id: MaterialId,
+    ) -> Self {
+        Self::new(name).kind(NodeKind::Terrain {
+            terrain_id,
+            material_id,
+        })
+    }
+
+    /// 创建一个天空背景节点。
+    #[inline]
+    pub fn sky(name: impl Into<String>, sky_id: SkyId, material_id: MaterialId) -> Self {
+        Self::new(name).kind(NodeKind::Sky {
+            sky_id,
+            material_id,
+        })
+    }
+
+    /// 创建一个水面节点。
+    #[inline]
+    pub fn water(name: impl Into<String>, water_id: WaterId, material_id: MaterialId) -> Self {
+        Self::new(name).kind(NodeKind::Water {
+            water_id,
+            material_id,
+        })
+    }
+
+    /// 创建一个将世界内容钉附到已追踪锚点的 XR 锚点节点。
+    #[inline]
+    pub fn xr_anchor(name: impl Into<String>, anchor_id: XrAnchorId) -> Self {
+        Self::new(name).kind(NodeKind::XrAnchor { anchor_id })
+    }
+
+    /// 创建一个位置音频源节点。
+    #[inline]
+    pub fn audio_source(
+        name: impl Into<String>,
+        source_id: AudioSourceId,
+        listener_id: AudioListenerId,
+    ) -> Self {
+        Self::new(name).kind(NodeKind::AudioSource {
+            source_id,
+            listener_id,
+        })
+    }
+
+    /// 创建一个物理驱动的刚体节点。
+    #[inline]
+    pub fn physics_body(
+        name: impl Into<String>,
+        body_id: PhysicsBodyId,
+        collider_id: ColliderId,
+    ) -> Self {
+        Self::new(name).kind(NodeKind::PhysicsBody {
+            body_id,
+            collider_id,
+        })
     }
 
     /// 创建一个精灵节点。

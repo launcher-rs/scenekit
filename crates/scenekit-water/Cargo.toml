@@ -1,0 +1,29 @@
+[package]
+name = "scenekit-water"
+description = "scenekit 的 CPU 水面系统：Gerstner 波场、形变曲面、Schlick 菲涅尔、泡沫遮罩、水下着色与反射助手。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-camera/std", "scenekit-math/std", "scenekit-mesh/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-camera/serde", "scenekit-math/serde", "scenekit-mesh/serde"]
+
+[dependencies]
+scenekit-camera = { workspace = true }
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+scenekit-mesh = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "water_cpu"
+path = "../../tests/water_cpu.rs"

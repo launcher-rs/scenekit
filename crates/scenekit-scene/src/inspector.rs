@@ -32,6 +32,13 @@ fn inspect_node(scene: &SceneGraph, id: scenekit_core::NodeId) -> Option<Inspect
         NodeKind::Light { .. } => "light",
         NodeKind::Camera { .. } => "camera",
         NodeKind::Sprite(_) => "sprite",
+        NodeKind::Particles { .. } => "particles",
+        NodeKind::Terrain { .. } => "terrain",
+        NodeKind::Sky { .. } => "sky",
+        NodeKind::Water { .. } => "water",
+        NodeKind::XrAnchor { .. } => "xr_anchor",
+        NodeKind::AudioSource { .. } => "audio_source",
+        NodeKind::PhysicsBody { .. } => "physics_body",
     };
     let mut item = InspectorItem::new(InspectorId(id.get()), label, kind)
         .field("id", id.get())

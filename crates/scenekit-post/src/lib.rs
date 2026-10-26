@@ -9,6 +9,11 @@ use bytemuck::{Pod, Zeroable};
 use scenekit_core::{ScenixError, ValidationError};
 use scenekit_math::Vec2;
 
+#[cfg(feature = "nodes")]
+mod node_effect;
+#[cfg(feature = "nodes")]
+pub use node_effect::NodeEffectProgram;
+
 /// 每帧后处理上下文。
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]

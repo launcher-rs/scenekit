@@ -11,14 +11,16 @@ readme.workspace = true
 
 [features]
 default = ["std"]
-std = ["scenekit-core/std", "scenekit-math/std"]
+std = ["scenekit-core/std", "scenekit-math/std", "scenekit-nodes?/std"]
 serde = ["dep:serde", "scenekit-core/serde", "scenekit-math/serde", "wgpu/serde"]
+nodes = ["dep:scenekit-nodes"]
 
 [dependencies]
 bytemuck = { workspace = true }
 scenekit-core = { workspace = true }
 scenekit-math = { workspace = true }
 serde = { workspace = true, optional = true }
+scenekit-nodes = { workspace = true, optional = true }
 wgpu = { workspace = true }
 
 [dev-dependencies]

@@ -1,0 +1,64 @@
+[package]
+name = "scenekit-editor"
+description = "scenekit 的离线 CPU 编辑器工具：可撤销的场景编辑会话、gizmo 拖拽数学、场景面板模型、材质字段编辑、资产浏览、时间线预览与项目元数据交换。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+# The editor is a std-only tooling crate: file pickers, JSON, and host windows
+# already imply an operating system. The individual engine crates it drives
+# stay no_std-capable; features mirror the optional integrations.
+[features]
+default = ["std", "inspector", "material"]
+std = [
+    "scenekit-core/std",
+    "scenekit-math/std",
+    "scenekit-scene/std",
+    "scenekit-ui/std",
+    "scenekit-animato?/std",
+    "scenekit-loader?/std",
+    "scenekit-material?/std",
+]
+inspector = [
+    "scenekit-core/inspector",
+    "scenekit-scene/inspector",
+    "scenekit-material?/inspector",
+]
+material = ["dep:scenekit-material"]
+assets = ["dep:scenekit-loader"]
+timeline = ["dep:scenekit-animato"]
+serde = [
+    "dep:serde",
+    "dep:serde_json",
+    "scenekit-core/serde",
+    "scenekit-math/serde",
+    "scenekit-scene/serde",
+    "scenekit-ui/serde",
+    "scenekit-animato?/serde",
+    "scenekit-loader?/serde",
+    "scenekit-material?/serde",
+]
+
+[dependencies]
+scenekit-core = { workspace = true }
+scenekit-math = { workspace = true }
+scenekit-scene = { workspace = true }
+scenekit-ui = { workspace = true }
+scenekit-animato = { workspace = true, optional = true }
+scenekit-loader = { workspace = true, optional = true }
+scenekit-material = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }
+
+[[bench]]
+name = "editor_bench"
+path = "../../benches/editor_bench.rs"
+harness = false
+
+[[test]]
+name = "editor_cpu"
+path = "../../tests/editor_cpu.rs"

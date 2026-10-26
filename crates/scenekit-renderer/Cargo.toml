@@ -18,11 +18,15 @@ std = [
     "scenekit-material/std",
     "scenekit-math/std",
     "scenekit-mesh/std",
+    "scenekit-particles?/std",
     "scenekit-scene/std",
     "scenekit-texture/std",
     "scenekit-post?/std",
+    "scenekit-nodes?/std",
 ]
+particles = ["dep:scenekit-particles"]
 post = ["dep:scenekit-post"]
+environment = ["dep:scenekit-terrain", "dep:scenekit-sky", "dep:scenekit-water"]
 serde = [
     "dep:serde",
     "scenekit-camera/serde",
@@ -31,12 +35,14 @@ serde = [
     "scenekit-material/serde",
     "scenekit-math/serde",
     "scenekit-mesh/serde",
+    "scenekit-particles?/serde",
     "scenekit-post?/serde",
     "scenekit-scene/serde",
     "scenekit-texture/serde",
     "wgpu/serde",
 ]
 inspector = ["scenekit-core/inspector"]
+nodes = ["dep:scenekit-nodes"]
 
 [dependencies]
 bytemuck = { workspace = true }
@@ -47,7 +53,12 @@ scenekit-light = { workspace = true }
 scenekit-material = { workspace = true }
 scenekit-math = { workspace = true }
 scenekit-mesh = { workspace = true }
+scenekit-particles = { workspace = true, optional = true }
 scenekit-post = { workspace = true, optional = true }
+scenekit-nodes = { workspace = true, optional = true }
+scenekit-sky = { workspace = true, optional = true }
+scenekit-terrain = { workspace = true, optional = true }
+scenekit-water = { workspace = true, optional = true }
 scenekit-scene = { workspace = true }
 scenekit-texture = { workspace = true }
 serde = { workspace = true, optional = true }
@@ -70,3 +81,13 @@ path = "../../tests/renderer.rs"
 [[test]]
 name = "renderer_gpu"
 path = "../../tests/renderer_gpu.rs"
+
+[[test]]
+name = "particles_gpu"
+path = "../../tests/particles_gpu.rs"
+required-features = ["particles"]
+
+[[test]]
+name = "environment_gpu"
+path = "../../tests/environment_gpu.rs"
+required-features = ["environment"]

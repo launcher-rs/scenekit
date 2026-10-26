@@ -1,0 +1,29 @@
+[package]
+name = "scenekit-xr"
+description = "scenekit 的 CPU 端 XR 会话规划：沉浸式 AR/VR 会话计划、WebXR/OpenXR 特性协商、控制器姿态、手部追踪、命中测试、锚点、平面与估计光照。"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+readme.workspace = true
+
+[features]
+default = ["std"]
+std = ["scenekit-core/std", "scenekit-input/std", "scenekit-camera/std", "scenekit-math/std"]
+serde = ["dep:serde", "scenekit-core/serde", "scenekit-input/serde", "scenekit-camera/serde", "scenekit-math/serde"]
+
+[dependencies]
+scenekit-camera = { workspace = true }
+scenekit-core = { workspace = true }
+scenekit-input = { workspace = true }
+scenekit-math = { workspace = true }
+serde = { workspace = true, optional = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+
+[[test]]
+name = "xr_cpu"
+path = "../../tests/xr_cpu.rs"
