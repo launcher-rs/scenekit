@@ -52,16 +52,18 @@ pub struct TerrainChunk {
     pub min_x: f32,
     /// 区块世界空间最小深度边，单位为米。
     pub min_z: f32,
-    /// 每轴的区块占地，单位为米（两轴相等）。
-    pub chunk_size: f32,
+    /// 沿 X 的区块占地，单位为米。
+    pub chunk_size_x: f32,
+    /// 沿 Z（深度）的区块占地，单位为米。非正方形高度图上与 X 不同。
+    pub chunk_size_z: f32,
 }
 
 impl TerrainChunk {
     /// 世界点到区块 AABB 的距离（在内部时为 0）。
     #[must_use]
     pub fn distance_from(&self, world_x: f32, world_z: f32) -> f32 {
-        let max_x = self.min_x + self.chunk_size;
-        let max_z = self.min_z + self.chunk_size;
+        let max_x = self.min_x + self.chunk_size_x;
+        let max_z = self.min_z + self.chunk_size_z;
         let dx = (self.min_x - world_x).max(world_x - max_x).max(0.0);
         let dz = (self.min_z - world_z).max(world_z - max_z).max(0.0);
         sqrt(dx * dx + dz * dz)
@@ -84,17 +86,28 @@ impl TerrainGrid {
     /// `world_width / chunk_count`，深度方向同理。
     #[must_use]
     pub fn generate(map: &Heightmap, config: TerrainConfig) -> Self {
-        let span = (map.world_width() + map.world_depth()) * 0.5;
-        let chunk_size = span / config.chunk_count as f32;
-        let mut chunks = Vec::with_capacity((config.chunk_count * config.chunk_count) as usize);
+        // `TerrainConfig` 的字段可经 serde 还原并绕过 `new()` 的钳制：先归一化，
+        // 否则零分块会把浮点除零得到的 inf 灌进区块占地。
+        let config = TerrainConfig {
+            chunk_count: config.chunk_count.max(1),
+            base_resolution: config.base_resolution.clamp(2, 256),
+            lod: config.lod,
+        };
+        // 两轴各自取自己的占地：合并成一个平均值会让非正方形高度图（例如
+        // 64x256）沿短轴铺到地图之外、沿长轴又漏掉一大片永远不被网格化。
+        let chunk_size_x = map.world_width() / config.chunk_count as f32;
+        let chunk_size_z = map.world_depth() / config.chunk_count as f32;
+        let chunk_slots = (config.chunk_count as usize).saturating_mul(config.chunk_count as usize);
+        let mut chunks = Vec::with_capacity(chunk_slots);
         for cz in 0..config.chunk_count {
             for cx in 0..config.chunk_count {
                 chunks.push(TerrainChunk {
                     chunk_x: cx,
                     chunk_z: cz,
-                    min_x: cx as f32 * chunk_size,
-                    min_z: cz as f32 * chunk_size,
-                    chunk_size,
+                    min_x: cx as f32 * chunk_size_x,
+                    min_z: cz as f32 * chunk_size_z,
+                    chunk_size_x,
+                    chunk_size_z,
                 });
             }
         }
@@ -133,17 +146,17 @@ impl TerrainGrid {
     #[must_use]
     pub fn world_aabb(&self) -> Aabb {
         let raw = self.map.world_bounds();
-        let chunk_size = self
-            .chunks
-            .first()
-            .map_or(raw.max.x, |chunk| chunk.chunk_size);
+        let (chunk_size_x, chunk_size_z) =
+            self.chunks.first().map_or((raw.max.x, raw.max.z), |chunk| {
+                (chunk.chunk_size_x, chunk.chunk_size_z)
+            });
         let count = self.check_count();
         Aabb {
             min: scenekit_math::Vec3::new(0.0, raw.min.y, 0.0),
             max: scenekit_math::Vec3::new(
-                (chunk_size * count as f32).max(raw.max.x),
+                (chunk_size_x * count as f32).max(raw.max.x),
                 raw.max.y,
-                (chunk_size * count as f32).max(raw.max.z),
+                (chunk_size_z * count as f32).max(raw.max.z),
             ),
         }
     }
@@ -208,7 +221,8 @@ impl TerrainGrid {
     ) -> Geometry {
         let resolution = LodPolicy::level_resolution(self.config.base_resolution, level);
         let vertex_count = (resolution + 1) as usize;
-        let step = chunk.chunk_size / resolution as f32;
+        let step_x = chunk.chunk_size_x / resolution as f32;
+        let step_z = chunk.chunk_size_z / resolution as f32;
         let world_width = self.map.world_width();
         let world_depth = self.map.world_depth();
 
@@ -219,8 +233,8 @@ impl TerrainGrid {
 
         for row in 0..=resolution {
             for column in 0..=resolution {
-                let world_x = chunk.min_x + column as f32 * step;
-                let world_z = chunk.min_z + row as f32 * step;
+                let world_x = chunk.min_x + column as f32 * step_x;
+                let world_z = chunk.min_z + row as f32 * step_z;
                 let height = self.map.sample_bilinear(world_x, world_z);
                 positions.push(Vec3::new(world_x, height, world_z));
                 normals.push(self.map.normal_at(world_x, world_z));
@@ -301,10 +315,65 @@ mod tests {
             chunk_z: 0,
             min_x: 0.0,
             min_z: 0.0,
-            chunk_size: 4.0,
+            chunk_size_x: 4.0,
+            chunk_size_z: 2.0,
         };
         assert!(far.distance_from(100.0, 100.0) > 0.0);
         assert_eq!(far.distance_from(1.0, 1.0), 0.0);
+        // 两轴占地各自独立：Z 方向越界 2 米，X 方向越界 4 米。
+        assert!((far.distance_from(0.0, 4.0) - 2.0).abs() < 1.0e-5);
+        assert!((far.distance_from(6.0, 0.0) - 2.0).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn rectangular_maps_split_each_axis_on_its_own_span() {
+        // 非正方形高度图曾被 (width + depth)/2 的共用占地切坏：短轴铺到地图
+        // 之外（顶点被钳到边缘，生成整片重复的平坦区块），长轴又有一大块永远
+        // 不被网格化。
+        let map = Heightmap::from_fn(8, 32, 1.0, |ix, iz| (ix + iz) as f32);
+        let grid = TerrainGrid::generate(
+            &map,
+            TerrainConfig::new(2, 8, LodPolicy::default_three_band()),
+        );
+        let first = grid.chunks()[0];
+        assert!(
+            (first.chunk_size_x - map.world_width() / 2.0).abs() < 1.0e-5,
+            "X 占地应为 world_width / chunk_count"
+        );
+        assert!(
+            (first.chunk_size_z - map.world_depth() / 2.0).abs() < 1.0e-5,
+            "Z 占地应为 world_depth / chunk_count"
+        );
+        assert!(
+            (first.chunk_size_x - first.chunk_size_z).abs() > 1.0,
+            "两轴占地必须各自独立"
+        );
+
+        let aabb = grid.world_aabb();
+        assert!((aabb.max.x - map.world_width()).abs() < 1.0e-4);
+        assert!((aabb.max.z - map.world_depth()).abs() < 1.0e-4);
+
+        // 每个区块的几何必须落在自己的轴占地内，且最远区块覆盖到世界边界。
+        let last = *grid.chunks().last().expect("chunks");
+        assert!(
+            (last.min_x + last.chunk_size_x - map.world_width()).abs() < 1.0e-4,
+            "最后一列必须正好收到世界边界"
+        );
+        assert!(
+            (last.min_z + last.chunk_size_z - map.world_depth()).abs() < 1.0e-4,
+            "最后一行必须正好收到世界边界"
+        );
+        for (index, chunk) in grid.chunks().iter().enumerate() {
+            let geometry = grid.chunk_geometry(index, 0).expect("chunk exists");
+            let far_x = chunk.min_x + chunk.chunk_size_x;
+            let far_z = chunk.min_z + chunk.chunk_size_z;
+            for position in geometry.positions.iter() {
+                assert!(
+                    position.x <= far_x + 1.0e-4 && position.z <= far_z + 1.0e-4,
+                    "区块 {index} 的顶点越出了自己的占地"
+                );
+            }
+        }
     }
 
     #[test]
@@ -371,5 +440,30 @@ mod tests {
             .filter(|color| (color.r + color.g + color.b + color.a - 1.0).abs() < 1.0e-5)
             .count();
         assert!(covered > 0, "some vertices carry a normalized weight set");
+    }
+
+    #[test]
+    fn zero_chunk_count_still_generates_one_safe_chunk() {
+        // TerrainConfig 的字段可由 serde 还原并绕过 new() 的钳制；零分块曾把
+        // 浮点除零得到的 inf 灌进区块占地。
+        let map = Heightmap::from_fn(4, 4, 1.0, |_, _| 0.0);
+        let grid = TerrainGrid::generate(
+            &map,
+            TerrainConfig {
+                chunk_count: 0,
+                base_resolution: 2,
+                lod: LodPolicy::default_three_band(),
+            },
+        );
+        assert_eq!(grid.chunks().len(), 1);
+        assert_eq!(grid.config().chunk_count, 1);
+        let geometry = grid.chunk_geometry(0, 0).expect("chunk exists");
+        assert!(
+            geometry
+                .positions
+                .iter()
+                .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite()),
+            "degenerate config must not leak non-finite vertices"
+        );
     }
 }

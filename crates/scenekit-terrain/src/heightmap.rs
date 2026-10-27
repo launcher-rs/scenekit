@@ -73,29 +73,37 @@ impl Heightmap {
     /// 沿 X 轴的世界空间占地。
     #[inline]
     pub const fn world_width(&self) -> f32 {
-        (self.width as f32 - 1.0) * self.cell_size
+        self.width.saturating_sub(1) as f32 * self.cell_size
     }
 
     /// 沿 Z 轴的世界空间占地。
     #[inline]
     pub const fn world_depth(&self) -> f32 {
-        (self.depth as f32 - 1.0) * self.cell_size
+        self.depth.saturating_sub(1) as f32 * self.cell_size
     }
 
     /// `(ix, iz)` 处的格网高度，越界时回退为 `0.0`。
+    ///
+    /// `heights` 与 `width * depth` 不一致（经 pub 字段或 serde 还原）时同样
+    /// 回退，避免越界索引。
     #[inline]
     pub fn height(&self, ix: u32, iz: u32) -> f32 {
         if ix >= self.width || iz >= self.depth {
             return 0.0;
         }
-        self.heights[(iz * self.width + ix) as usize]
+        let index = iz as usize * self.width as usize + ix as usize;
+        self.heights.get(index).copied().unwrap_or(0.0)
     }
 
     /// 覆写某个格网高度，索引钳制在格网范围内。
     #[inline]
     pub fn set_height(&mut self, ix: u32, iz: u32, height: f32) {
-        if ix < self.width && iz < self.depth {
-            self.heights[(iz * self.width + ix) as usize] = height;
+        if ix >= self.width || iz >= self.depth {
+            return;
+        }
+        let index = iz as usize * self.width as usize + ix as usize;
+        if let Some(slot) = self.heights.get_mut(index) {
+            *slot = height;
         }
     }
 
@@ -340,6 +348,32 @@ mod tests {
         };
         assert!(collider.probe(&ray).is_none());
         assert_eq!(collider.height_at(-50.0, 3.0), 0.0);
+    }
+
+    #[test]
+    fn degenerate_grids_report_zero_span_and_read_safely() {
+        // 字段是 pub 且可经 serde 还原：零宽不能得到负占地，heights 与
+        // width*depth 不一致时也不能越界索引。
+        let empty = Heightmap {
+            width: 0,
+            depth: 4,
+            cell_size: 1.0,
+            heights: alloc::vec::Vec::new(),
+        };
+        assert_eq!(empty.world_width(), 0.0);
+        assert_eq!(empty.world_depth(), 3.0);
+        assert_eq!(empty.height(0, 0), 0.0);
+        assert_eq!(empty.sample_bilinear(0.0, 0.0), 0.0);
+
+        let mut short = Heightmap {
+            width: 2,
+            depth: 2,
+            cell_size: 1.0,
+            heights: alloc::vec![1.0],
+        };
+        assert_eq!(short.height(1, 1), 0.0);
+        short.set_height(1, 1, 5.0);
+        assert_eq!(short.heights.len(), 1);
     }
 }
 
