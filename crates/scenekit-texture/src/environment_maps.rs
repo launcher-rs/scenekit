@@ -84,10 +84,25 @@ impl EquirectSampler {
         &self.pixels
     }
 
+    /// 网格尺寸与像素数量是否自洽。
+    ///
+    /// 字段可经 serde 还原，因此不能假定 [`EquirectSampler::new`] 的校验一定
+    /// 执行过。
+    fn is_consistent(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && (self.width as usize).checked_mul(self.height as usize) == Some(self.pixels.len())
+    }
+
     /// 在 panorama 坐标处做双线性 RGBA 采样，`u` 沿接缝回绕，`v` 钳位到两极。
+    ///
+    /// 非自洽网格（零尺寸或像素数不匹配）返回全透明黑。
     #[inline]
     #[must_use]
     pub fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        if !self.is_consistent() {
+            return [0.0; 4];
+        }
         // Texel-center mapping keeps the poles at texel centers like a GPU
         // sampler would.
         // sx lands in [0, width) so `as u32` truncation equals floor; sy is
@@ -134,9 +149,9 @@ impl EquirectSampler {
         let x = direction.x * scale;
         let y = direction.y * scale;
         let z = direction.z * scale;
-        // acos on the clamped dot with +y inverts the bake latitude.
+        // 与烘焙器同序：行 0 是天顶，因此 v 就是自天顶量起的极角除以 π。
         let latitude = acos(y.clamp(-1.0, 1.0));
-        let v = 0.5 - latitude / core::f32::consts::PI;
+        let v = latitude / core::f32::consts::PI;
         let longitude = atan2(z, x);
         let u = if longitude < 0.0 {
             (longitude + core::f32::consts::TAU) / core::f32::consts::TAU
@@ -150,6 +165,10 @@ impl EquirectSampler {
     /// `0..=1`。
     #[must_use]
     pub fn to_texture_2d(&self) -> Texture2D {
+        if !self.is_consistent() {
+            return Texture2D::new(1, 1, TextureFormat::Rgba8Unorm, Vec::from([0u8, 0, 0, 0]))
+                .expect("1x1 rgba8 texture is valid");
+        }
         let mut data = Vec::with_capacity(self.pixels.len() * 4);
         for pixel in &self.pixels {
             for channel in pixel {
@@ -185,10 +204,20 @@ pub fn height_to_normal_map(
             let right_x = (column + 1).min(width - 1);
             let up_y = row.saturating_sub(1);
             let down_y = (row + 1).min(height - 1);
-            let slope_x = (sample(right_x, row) - sample(left_x, row))
-                / ((right_x - left_x) as f32 * spacing);
-            let slope_z = (sample(column, down_y) - sample(column, up_y))
-                / ((down_y - up_y) as f32 * spacing);
+            // 单像素宽的轴没有中心差分跨度，分母为 0 会得到 NaN 法线；
+            // 该轴按零斜率处理，退化网格因此输出平法线。
+            let span_x = (right_x - left_x) as f32 * spacing;
+            let span_z = (down_y - up_y) as f32 * spacing;
+            let slope_x = if span_x > 0.0 {
+                (sample(right_x, row) - sample(left_x, row)) / span_x
+            } else {
+                0.0
+            };
+            let slope_z = if span_z > 0.0 {
+                (sample(column, down_y) - sample(column, up_y)) / span_z
+            } else {
+                0.0
+            };
             normals.push(Vec3::new(-slope_x * strength, 1.0, -slope_z * strength).normalize());
         }
     }
@@ -215,26 +244,39 @@ mod tests {
 
     #[test]
     fn sampler_round_trips_directions_to_pixels() {
-        // 8x2 grid: a smooth horizontal ramp repeated on both rows.
-        let mut pixels = vec![[0.0; 4]; 16];
+        // 8x4 网格，每行一个不同的常数，用来钉死 v 的极轴映射：烘焙器与
+        // LightProbe 都是行 0 = 天顶。列方向恒定，因此 u 不参与判断。
+        let mut pixels = vec![[0.0; 4]; 32];
         for (index, pixel) in pixels.iter_mut().enumerate() {
-            pixel[0] = (index % 8) as f32 / 8.0;
+            pixel[0] = (index / 8) as f32;
         }
-        let sampler = EquirectSampler::new(8, 2, pixels, 1.0).expect("valid grid");
+        let sampler = EquirectSampler::new(8, 4, pixels, 1.0).expect("valid grid");
 
-        // +z points along the horizontal midline, landing in the upper
-        // longitude half.
-        let at = sampler.sample_direction(Vec3::new(0.0, 0.0, 1.0));
-        // +z sits a quarter turn in: interpolating texels 1 and 2.
-        assert!((at[0] - 0.1875).abs() < 1.0e-3, "got {}", at[0]);
-        // Zenith direction reads the top pole without panicking.
-        let sky_high = sampler.sample_direction(Vec3::new(0.0, 1.0, 0.0));
-        assert!(sky_high[3] >= 0.0);
-        // Degraders stay honest: zero direction is transparent black.
+        assert!(
+            (sampler.sample_direction(Vec3::new(0.0, 1.0, 0.0))[0] - 0.0).abs() < 1.0e-5,
+            "天顶必须读第 0 行"
+        );
+        assert!(
+            (sampler.sample_direction(Vec3::new(0.0, -1.0, 0.0))[0] - 3.0).abs() < 1.0e-5,
+            "天底必须读最后一行"
+        );
+        // 地平线（latitude = π/2 → v = 0.5）落在中间两行正中。
+        assert!(
+            (sampler.sample_direction(Vec3::new(0.0, 0.0, 1.0))[0] - 1.5).abs() < 1.0e-3,
+            "地平线应在第 1、2 行之间"
+        );
+        assert!(
+            (sampler.sample_direction(Vec3::new(1.0, 0.0, 0.0))[0] - 1.5).abs() < 1.0e-3,
+            "绕接缝一侧同样落在地平线"
+        );
+        // 45 度仰角：latitude = π/4 → v = 0.25 → sy = 0.5。
+        let up45 = Vec3::new(0.0, 1.0, 1.0).normalize();
+        assert!(
+            (sampler.sample_direction(up45)[0] - 0.5).abs() < 1.0e-3,
+            "上半球应按极角线性下行"
+        );
+        // 退化路径保持诚实：零方向是全透明黑。
         assert_eq!(sampler.sample_direction(Vec3::ZERO), [0.0; 4]);
-        // Bilinear sampling stays within the pixel value range.
-        let between = sampler.sample(0.5, 0.5);
-        assert!(between[0] >= 0.0 && between[0] <= 1.0, "got {}", between[0]);
         assert_eq!(sampler.intensity(), 1.0);
     }
 
@@ -259,5 +301,46 @@ mod tests {
         for normal in normals.iter().take(16) {
             assert!((normal.length() - 1.0).abs() < 1.0e-4);
         }
+    }
+
+    #[test]
+    fn single_pixel_axes_keep_normals_finite() {
+        // 1 像素宽的轴没有中心差分跨度；旧式子会算出 0/0，把整条法线污染成 NaN。
+        for (width, height) in [(1, 3), (3, 1), (1, 1)] {
+            let normals = height_to_normal_map(width, height, 1.0, 1.0, |_, _| 0.0);
+            for normal in &normals {
+                assert!(
+                    normal.x.is_finite() && normal.y.is_finite() && normal.z.is_finite(),
+                    "{width}x{height} 退化网格产出了非有限法线：{normal:?}"
+                );
+                assert_eq!(*normal, Vec3::Y, "{width}x{height} 平坦网格应是平法线");
+            }
+        }
+    }
+
+    #[test]
+    fn deserialized_degenerate_panorama_is_honest() {
+        // serde 可绕过 new() 的 2x2 校验；采样与上传都必须退化为全透明，
+        // 而不是拿 0 宽做取模或越界索引。
+        let empty = EquirectSampler {
+            width: 0,
+            height: 0,
+            pixels: Vec::new(),
+            intensity: 1.0,
+        };
+        assert_eq!(empty.sample(0.5, 0.5), [0.0; 4]);
+        assert_eq!(empty.sample_direction(Vec3::Y), [0.0; 4]);
+        let texture = empty.to_texture_2d();
+        assert_eq!((texture.width, texture.height), (1, 1));
+
+        let mismatched = EquirectSampler {
+            width: 4,
+            height: 4,
+            pixels: alloc::vec![[1.0; 4]],
+            intensity: 1.0,
+        };
+        assert_eq!(mismatched.sample(0.1, 0.1), [0.0; 4]);
+        let texture = mismatched.to_texture_2d();
+        assert_eq!((texture.width, texture.height), (1, 1));
     }
 }

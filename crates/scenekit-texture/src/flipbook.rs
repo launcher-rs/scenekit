@@ -32,31 +32,42 @@ impl FlipbookGrid {
         }
     }
 
-    /// 总帧数（`columns * rows`）。
+    /// 总帧数（`columns * rows`，饱和以避免溢出）。
     #[inline]
     pub const fn frame_count(&self) -> u32 {
-        self.columns * self.rows
+        self.columns.saturating_mul(self.rows)
     }
 
     /// `frame` 的列/行，钳入图表内。
+    ///
+    /// 任一计数为零（经 pub 字段或 serde 绕过 [`FlipbookGrid::new`]）时
+    /// 返回 `(0, 0)`，避免借位与除零。
     #[inline]
     pub const fn frame_position(&self, frame: u32) -> (u32, u32) {
-        let frame = if frame >= self.frame_count() {
-            self.frame_count() - 1
-        } else {
-            frame
-        };
+        if self.columns == 0 || self.rows == 0 {
+            return (0, 0);
+        }
+        let last = self.frame_count() - 1;
+        let frame = if frame > last { last } else { frame };
         (frame % self.columns, frame / self.columns)
     }
 
     /// `frame` 的归一化 UV 矩形，钳入图表内。
     ///
     /// 第 0 行是图表的*顶部*：`v0 < v1`，因为 scenekit 内部的 UV 空间中
-    /// `v0` 位于图像的上边缘。
+    /// `v0` 位于图像的上边缘。零尺寸网格返回全零矩形。
     #[must_use]
     #[inline]
     pub fn uv(&self, frame: u32) -> UvRect {
         let (column, row) = self.frame_position(frame);
+        if self.columns == 0 || self.rows == 0 {
+            return UvRect {
+                u0: 0.0,
+                v0: 0.0,
+                u1: 0.0,
+                v1: 0.0,
+            };
+        }
         let cell_u = 1.0 / self.columns as f32;
         let cell_v = 1.0 / self.rows as f32;
         UvRect {
@@ -119,5 +130,24 @@ mod tests {
     fn zero_counts_are_rejected() {
         assert!(FlipbookGrid::new(0, 4).is_none());
         assert!(FlipbookGrid::new(4, 0).is_none());
+    }
+
+    #[test]
+    fn zero_sized_grids_stay_finite() {
+        // pub 字段 + serde 可绕过 new() 的零守卫；此时下标运算不能借位或除零。
+        for grid in [
+            FlipbookGrid {
+                columns: 0,
+                rows: 4,
+            },
+            FlipbookGrid {
+                columns: 4,
+                rows: 0,
+            },
+        ] {
+            assert_eq!(grid.frame_position(7), (0, 0));
+            let rect = grid.uv(7);
+            assert_eq!((rect.u0, rect.v0, rect.u1, rect.v1), (0.0, 0.0, 0.0, 0.0));
+        }
     }
 }
