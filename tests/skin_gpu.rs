@@ -154,3 +154,69 @@ fn gpu_morph_targets_displace_geometry() -> Result<(), ScenixError> {
         Ok(())
     })
 }
+
+#[test]
+fn gpu_morph_targets_keep_their_weight_indices() -> Result<(), ScenixError> {
+    if !run_gpu_tests() {
+        return Ok(());
+    }
+
+    pollster::block_on(async {
+        let (mut renderer, scene, camera, vertex_count) = cube_scene().await?;
+        let mesh_id = MeshId::new(1);
+
+        // 目标 0 没有任何增量（glTF 允许），目标 1 沿 +X 推移：权重与目标
+        // 必须按同一索引配对，跳过空目标会让后面的目标集体错位一格。
+        let mut shift = MorphTarget::new("shiftX".to_owned());
+        shift.positions_delta = vec![Vec3::X; vertex_count];
+        assert!(
+            renderer
+                .register_morph_geometry(mesh_id, &[MorphTarget::new("silent".to_owned()), shift],)
+        );
+
+        let rest = visible_columns(&mut renderer, &scene, &camera)?;
+        renderer.register_morph_targets(mesh_id, vec![1.0, 0.0]);
+        let empty_selected = visible_columns(&mut renderer, &scene, &camera)?;
+        assert_eq!(empty_selected, rest, "把权重给到没有增量的目标必须保持静止");
+
+        renderer.register_morph_targets(mesh_id, vec![0.0, 1.0]);
+        let shifted = visible_columns(&mut renderer, &scene, &camera)?;
+        assert_shifted_right(&rest, &shifted);
+        Ok(())
+    })
+}
+
+#[test]
+fn unregistering_morph_geometry_keeps_the_skin_pipeline() -> Result<(), ScenixError> {
+    if !run_gpu_tests() {
+        return Ok(());
+    }
+
+    pollster::block_on(async {
+        let (mut renderer, scene, camera, vertex_count) = cube_scene().await?;
+        let mesh_id = MeshId::new(1);
+        let attributes = SkinningAttributes {
+            joints: vec![[1_u16, 0, 0, 0]; vertex_count],
+            weights: vec![[1.0_f32, 0.0, 0.0, 0.0]; vertex_count],
+        };
+        assert!(renderer.register_mesh_skinning(mesh_id, &attributes));
+        renderer.register_skin(
+            mesh_id,
+            vec![Mat4::IDENTITY, Mat4::from_translation(Vec3::X)],
+        );
+
+        let mut target = MorphTarget::new("shiftX".to_owned());
+        target.positions_delta = vec![Vec3::X; vertex_count];
+        assert!(renderer.register_morph_geometry(mesh_id, &[target]));
+        renderer.register_morph_targets(mesh_id, vec![0.0]);
+
+        let skinned = visible_columns(&mut renderer, &scene, &camera)?;
+        assert!(renderer.unregister_morph_geometry(mesh_id));
+        let after = visible_columns(&mut renderer, &scene, &camera)?;
+        assert_eq!(
+            after, skinned,
+            "注销 morph 不允许把仍在驱动的骨骼退回静态管线"
+        );
+        Ok(())
+    })
+}

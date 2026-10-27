@@ -111,10 +111,6 @@ fn fs_main(
     let ambient = lights.ambient.rgb + lights.environment.rgb * lights.environment.a;
     let light_dir = normalize(-lights.directional_direction.xyz);
     let diffuse = max(dot(normal, light_dir), 0.0) * lights.directional_color.a;
-    if (has_splat && weights.x < 0.05) {
-        // Below-horizon fading handled by scene lighting; no-op branch keeps
-        // the sample-side weights stable.
-    }
     let specular = (1.0 - roughness) * 0.16;
     var lit = albedo * (ambient + vec3<f32>(diffuse) + vec3<f32>(specular));
     if (lights.directional_direction.w > 0.5 && world_position.y < 0.04) {

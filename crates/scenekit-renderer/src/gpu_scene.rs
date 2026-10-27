@@ -242,14 +242,18 @@ impl RendererMaterial {
     /// 为共享的 v1 预览着色器返回一个紧凑的着色器族编码。
     #[inline]
     pub fn preview_shader_code(&self) -> f32 {
+        use crate::material::{
+            FAMILY_LAMBERT, FAMILY_NORMAL, FAMILY_PBR, FAMILY_PHYSICAL, FAMILY_TOON, FAMILY_UNLIT,
+            FAMILY_WIREFRAME,
+        };
         match self {
-            Self::Pbr(_) => 0.0,
-            Self::Physical(_) => 1.0,
-            Self::Unlit(_) => 2.0,
-            Self::Lambert(_) => 3.0,
-            Self::Toon(_) => 4.0,
-            Self::Wireframe(_) => 5.0,
-            Self::Normal(_) => 6.0,
+            Self::Pbr(_) => FAMILY_PBR,
+            Self::Physical(_) => FAMILY_PHYSICAL,
+            Self::Unlit(_) => FAMILY_UNLIT,
+            Self::Lambert(_) => FAMILY_LAMBERT,
+            Self::Toon(_) => FAMILY_TOON,
+            Self::Wireframe(_) => FAMILY_WIREFRAME,
+            Self::Normal(_) => FAMILY_NORMAL,
         }
     }
 }

@@ -203,9 +203,10 @@ impl PostNodeEffect {
             ],
         );
         let gray = graph.chain(ShaderNodeKind::Splat(NodeValueKind::Vec4), luma);
+        // 饱和度是乘数：1.0 保持原色、0.0 落到灰度，因此灰度是 mix 的 a 端。
         let desaturated = graph.add(
             ShaderNodeKind::Mix,
-            vec![node(source), node(gray), node(saturation)],
+            vec![node(gray), node(source), node(saturation)],
         );
         let brightened = graph.add(
             ShaderNodeKind::Multiply,
@@ -291,6 +292,40 @@ mod tests {
                 effect.validate()
             );
         }
+    }
+
+    #[test]
+    fn color_grade_treats_saturation_as_a_multiplier() {
+        // 文档承诺 PostParam(0) 是乘数：1.0 保持原色、0.0 才是灰度，因此 mix
+        // 的 a 端必须是灰度、b 端是源纹理；顺序一旦颠倒，宿主按文档喂 1.0
+        // 就得到整屏全灰。
+        let effect = PostNodeEffect::color_grade();
+        let graph = effect.graph();
+        let mix = graph
+            .ids()
+            .filter_map(|id| graph.get(id))
+            .find(|data| matches!(data.kind, ShaderNodeKind::Mix))
+            .expect("color_grade 图里应有饱和度 Mix");
+        assert_eq!(mix.inputs.len(), 3);
+        let kind_of = |input: &NodeInput| match input {
+            NodeInput::Node(id) => graph.get(*id).map(|data| &data.kind),
+            NodeInput::Value(_) => None,
+        };
+        assert!(
+            matches!(kind_of(&mix.inputs[0]), Some(&ShaderNodeKind::Splat(_))),
+            "mix 的 a 端应是灰度"
+        );
+        assert!(
+            matches!(kind_of(&mix.inputs[1]), Some(&ShaderNodeKind::PostSource)),
+            "mix 的 b 端应是源纹理"
+        );
+        assert!(
+            matches!(
+                kind_of(&mix.inputs[2]),
+                Some(&ShaderNodeKind::PostParam(slots::GRADE_SATURATION))
+            ),
+            "第三个端口应是饱和度参数"
+        );
     }
 
     #[test]

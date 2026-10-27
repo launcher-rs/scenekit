@@ -1060,10 +1060,15 @@ impl Renderer {
         uploaded
     }
 
-    /// 注销 `mesh_id` 的 morph 增量与第二顶点缓冲。
+    /// 注销 `mesh_id` 的 morph 增量。
+    ///
+    /// 第二顶点缓冲只在网格不再蒙皮时才随之释放：绘制路径用它的存在与否
+    /// 挑选 `vs_main_skinned`，无条件删除会让仍在驱动的骨骼悄悄退回静态管线。
     pub fn unregister_morph_geometry(&mut self, mesh_id: MeshId) -> bool {
         let removed = self.skinning.unregister_morph_geometry(mesh_id);
-        self.skin_vertex_buffers.remove(&mesh_id);
+        if !self.skinning.has_skin_attributes(mesh_id) {
+            self.skin_vertex_buffers.remove(&mesh_id);
+        }
         removed
     }
 
@@ -1287,6 +1292,24 @@ impl Renderer {
     ) -> Result<(), ScenixError> {
         self.particles
             .read_pool(&self.device, &self.queue, system_id, output)
+            .map_err(ScenixError::from)
+    }
+
+    /// 读取计算某个粒子系统的实例缓冲（feature `particles`）。
+    ///
+    /// 与 [`Renderer::read_particle_pool`] 同样是仅供校验的钩子：绘制通道
+    /// 读的就是这块缓冲，因此测试可以用它确认计算结果真的落到了屏幕上。
+    ///
+    /// # 错误
+    /// 系统未知或非计算所有时返回 `InvalidId`。
+    #[cfg(feature = "particles")]
+    pub fn read_particle_instances(
+        &self,
+        system_id: ParticleSystemId,
+        output: &mut Vec<crate::particles::ParticleInstanceUniform>,
+    ) -> Result<(), ScenixError> {
+        self.particles
+            .read_instances(&self.device, &self.queue, system_id, output)
             .map_err(ScenixError::from)
     }
 
@@ -2674,6 +2697,8 @@ fn wgpu_device_texture_neutral_view(device: &wgpu::Device) -> wgpu::TextureView 
 }
 
 pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
+    // 族编码只有一张权威表：`RendererMaterial::preview_shader_code`。
+    let shader_code = material.preview_shader_code();
     match material {
         RendererMaterial::Pbr(material) => MaterialUniform::new(
             material.albedo,
@@ -2681,7 +2706,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             material.metallic,
             material.roughness,
             material.alpha_cutoff(),
-            0.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Physical(material) => MaterialUniform::new(
@@ -2690,7 +2715,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             material.base.metallic,
             material.base.roughness,
             material.alpha_cutoff(),
-            1.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Unlit(material) => MaterialUniform::new(
@@ -2699,7 +2724,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             0.0,
             1.0,
             material.alpha_cutoff(),
-            2.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Lambert(material) => MaterialUniform::new(
@@ -2708,7 +2733,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             0.0,
             1.0,
             material.alpha_cutoff(),
-            3.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Toon(material) => MaterialUniform::new(
@@ -2717,7 +2742,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             0.0,
             1.0,
             material.alpha_cutoff(),
-            4.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Wireframe(material) => MaterialUniform::new(
@@ -2729,7 +2754,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             0.0,
             1.0,
             material.alpha_cutoff(),
-            5.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
         RendererMaterial::Normal(material) => MaterialUniform::new(
@@ -2738,7 +2763,7 @@ pub(crate) fn material_uniform(material: &RendererMaterial) -> MaterialUniform {
             0.0,
             1.0,
             material.alpha_cutoff(),
-            6.0,
+            shader_code,
             material.pipeline_key().feature_bits,
         ),
     }

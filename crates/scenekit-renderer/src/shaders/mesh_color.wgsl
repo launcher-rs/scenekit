@@ -187,7 +187,8 @@ fn fs_main(
         max(1.0 - point_distance / max(point_range, 0.001), 0.0),
         point_range > 0.0,
     );
-    diffuse += max(dot(n, normalize(to_point)), 0.0) * lights.point_color.a * point_attenuation;
+    // 距离已钳到 0.001，直接用它归一化：光源与片元重合时也不会出现 0/0。
+    diffuse += max(dot(n, to_point / point_distance), 0.0) * lights.point_color.a * point_attenuation;
 
     if (shader_code > 3.5 && shader_code < 4.5) {
         diffuse = floor(diffuse * 4.0) / 3.0;

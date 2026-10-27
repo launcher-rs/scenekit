@@ -242,6 +242,9 @@ impl GpuSkinningRegistry {
     ///
     /// 每目标的增量按 `vertex_count` 截断：glTF 允许目标数组比基几何更短，
     /// 多出来的部分在着色器里按零处理。
+    ///
+    /// 目标顺序原样保留：空增量的目标仍然占位，因为权重按同一索引寻址
+    /// （`weights[i]` 对应 `targets[i]`），压缩列表会让后续目标集体错位。
     pub fn register_morph_geometry(
         &mut self,
         mesh_id: MeshId,
@@ -251,7 +254,6 @@ impl GpuSkinningRegistry {
         let limit = vertex_count as usize;
         let stored: Vec<MorphTarget> = targets
             .iter()
-            .filter(|target| !target.positions_delta.is_empty() || !target.normals_delta.is_empty())
             .map(|target| {
                 let mut trimmed = target.clone();
                 trimmed.positions_delta.truncate(limit);
