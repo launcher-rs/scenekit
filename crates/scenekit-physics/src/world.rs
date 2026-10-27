@@ -1070,6 +1070,8 @@ fn sphere_box(
     contact: &mut Contact,
 ) -> bool {
     let relative = center - box_center;
+    // 半长是公开变体的输入；负值会让 clamp 的 min > max 触发断言。
+    let half = Vec3::new(half.x.abs(), half.y.abs(), half.z.abs());
     let clamped = Vec3::new(
         relative.x.clamp(-half.x, half.x),
         relative.y.clamp(-half.y, half.y),
@@ -1431,5 +1433,35 @@ fn axis_value(vector: Vec3, axis: u8) -> f32 {
         0 => vector.x,
         1 => vector.y,
         _ => vector.z,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Contact, PhysicsWorld, Sign, sphere_box};
+    use crate::bodies::PhysicsBody;
+    use scenekit_math::{Transform, Vec3};
+
+    #[test]
+    fn negative_box_half_extents_do_not_panic() {
+        // ColliderShape::Box 是公开变体，负半长会直接进 clamp(-half, half)。
+        let mut world = PhysicsWorld::earth();
+        let id = world.add_body(PhysicsBody::new(Transform::IDENTITY));
+        let mut contact = Contact {
+            a: id,
+            b: id,
+            normal: Vec3::ZERO,
+            penetration: 0.0,
+        };
+        let hit = sphere_box(
+            Vec3::ZERO,
+            1.0,
+            Vec3::ZERO,
+            Vec3::new(-1.0, 1.0, 1.0),
+            Sign::Direct,
+            &mut contact,
+        );
+        assert!(hit, "a sphere inside the mirrored box still collides");
+        assert!(contact.penetration.is_finite());
     }
 }

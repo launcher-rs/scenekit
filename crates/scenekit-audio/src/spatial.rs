@@ -185,12 +185,15 @@ pub fn compute_spatial_decision(
         )),
     };
 
+    // 声源→听者的射线。`to_source` 是听者→声源，方向锥与多普勒要的恰恰相反，
+    // 因此两处共用这条取过反的射线。
+    let to_listener = to_source * -1.0;
+
     // 方向锥权重：声源沿 `direction` 发射；内置锥是 WebAudio 风格的
     // 内 30° / 外 150° 波束，后方增益 0.25。
-    let cone_gain = cone_weight(source.direction, to_source);
+    let cone_gain = cone_weight(source.direction, to_listener);
 
     // 多普勒把它的 `direction` 当作波的传播方向：即从声源指向听者的向量。
-    let to_listener = to_source * -1.0;
     let shift = doppler.shift(source.velocity, listener.velocity, to_listener);
 
     SpatialDecision {
@@ -349,19 +352,41 @@ mod tests {
     }
 
     #[test]
-    fn cone_softens_behind_the_source() {
+    fn cone_tracks_the_emission_axis_toward_the_listener() {
         let listener = listener_at_zero();
         let mut source = playing_at(Vec3::new(0.0, 0.0, -4.0));
-        source.direction = Vec3::Z; // 指向听者之外
-        let decision = compute_spatial_decision(
+        // 听者在声源的 +Z 一侧：发射轴 +Z 即正对听者，必须满增益；-Z 背对，
+        // 吃到后方增益。曾经把听者→声源的 to_source 直接当声源→听者传入，
+        // 两者恰好颠倒。
+        source.direction = Vec3::Z;
+        let facing = compute_spatial_decision(
             &listener,
             &source,
             AttenuationModel::InverseSquare,
             1.0,
             &DopplerModel::new(),
         );
-        assert!(decision.cone_gain < 1.0);
-        assert!((decision.cone_gain - blend_pan([0.2, 0.2], [0.4, 0.4], 0.0)[0]).abs() < 0.35);
+        assert!(
+            (facing.cone_gain - 1.0).abs() < 1.0e-6,
+            "正对听者的发射轴不应被衰减：{}",
+            facing.cone_gain
+        );
+
+        source.direction = Vec3::NEG_Z;
+        let behind = compute_spatial_decision(
+            &listener,
+            &source,
+            AttenuationModel::InverseSquare,
+            1.0,
+            &DopplerModel::new(),
+        );
+        assert!(
+            (behind.cone_gain - 0.25).abs() < 1.0e-6,
+            "背对听者应取后方增益 0.25：{}",
+            behind.cone_gain
+        );
+        // 声像与锥向无关，两侧应保持一致，证明改动没有波及 pan。
+        assert!((facing.pan[0] - behind.pan[0]).abs() < 1.0e-6);
     }
 
     #[test]

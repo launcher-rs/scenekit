@@ -228,7 +228,13 @@ impl CharacterState {
                 && landed
             {
                 let pad = self.radius * 0.5;
-                let snap = (pad - distance).clamp(-self.step_offset, self.step_offset);
+                // step_offset 是 pub 字段，可绕过 with_step_offset 的钳制。
+                let step_limit = if self.step_offset.is_finite() {
+                    self.step_offset.abs()
+                } else {
+                    0.0
+                };
+                let snap = (pad - distance).clamp(-step_limit, step_limit);
                 body.transform.translation.y = clamp_finite(body.transform.translation.y + snap);
             }
             body.linear_velocity = Vec3::new(
@@ -321,5 +327,48 @@ fn clamp_finite(component: f32) -> f32 {
         component.clamp(-1.0e4, 1.0e4)
     } else {
         0.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CharacterInput, CharacterState};
+    use crate::bodies::{PhysicsBody, RigidBodyKind};
+    use crate::colliders::ColliderShape;
+    use crate::world::PhysicsWorld;
+    use scenekit_math::{Quat, Transform, Vec3};
+
+    #[test]
+    fn negative_step_offset_does_not_panic() {
+        // step_offset 是 pub 字段；负值绕过了 with_step_offset 的钳制。
+        let mut world = PhysicsWorld::earth();
+        let _ground = world.add_solid(
+            PhysicsBody::new(Transform::IDENTITY).with_kind(RigidBodyKind::Static),
+            ColliderShape::boxy(20.0, 0.5, 20.0),
+        );
+        let player = world.add_body(
+            PhysicsBody::new(Transform::new(
+                Vec3::new(0.0, 1.4, 0.0),
+                Quat::IDENTITY,
+                Vec3::ONE,
+            ))
+            .with_kind(RigidBodyKind::KinematicPosition),
+        );
+        let _collider = world.attach_collider(player, ColliderShape::capsule(0.35, 0.55));
+        let mut state = CharacterState::new(player, 0.35, 0.55);
+        // 小幅负值仍能探测到地面（探测距离为 radius + step_offset），因此会走到
+        // 台阶吸附的 clamp；更小的负值会先让探测距离失效。
+        state.step_offset = -0.1;
+
+        let dt = 1.0 / 60.0;
+        let idle = CharacterInput::idle(dt);
+        for _ in 0..90 {
+            state.move_and_slide(&mut world, &idle);
+            world.step(dt);
+        }
+        assert!(
+            state.ground.landed,
+            "the floor probe still catches the character"
+        );
     }
 }

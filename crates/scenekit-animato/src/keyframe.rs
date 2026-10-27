@@ -111,7 +111,16 @@ impl KeyframeScalar {
     }
 
     /// 在 `time` 处采样轨道。
+    ///
+    /// 空轨道（或打包值不足，例如经 serde 还原的损坏数据）返回 `0.0`。
     pub fn sample(&self, time: f32) -> f32 {
+        let per_key = match self.interpolation {
+            KeyframeInterpolation::CubicSpline => 3,
+            _ => 1,
+        };
+        if self.times.is_empty() || self.values.len() < self.times.len().saturating_mul(per_key) {
+            return 0.0;
+        }
         let (i, a) = bracket(&self.times, time);
         match self.interpolation {
             KeyframeInterpolation::Step => self.values[i],
@@ -174,8 +183,11 @@ impl KeyframeVec3 {
         self.times.last().copied().unwrap_or(0.0)
     }
 
-    /// 在 `time` 处采样轨道。
+    /// 在 `time` 处采样轨道；空轨道返回 `Vec3::ZERO`。
     pub fn sample(&self, time: f32) -> Vec3 {
+        if self.times.is_empty() || self.values.len() < self.times.len() {
+            return Vec3::ZERO;
+        }
         let (i, a) = bracket(&self.times, time);
         match self.interpolation {
             KeyframeInterpolation::Step => self.values[i],
@@ -219,8 +231,11 @@ impl KeyframeQuat {
         self.times.last().copied().unwrap_or(0.0)
     }
 
-    /// 在 `time` 处采样轨道，始终取最短弧。
+    /// 在 `time` 处采样轨道，始终取最短弧；空轨道返回 `Quat::IDENTITY`。
     pub fn sample(&self, time: f32) -> Quat {
+        if self.times.is_empty() || self.values.len() < self.times.len() {
+            return Quat::IDENTITY;
+        }
         let (i, a) = bracket(&self.times, time);
         match self.interpolation {
             KeyframeInterpolation::Step => self.values[i],
@@ -269,8 +284,11 @@ impl KeyframeColor {
         self.times.last().copied().unwrap_or(0.0)
     }
 
-    /// 在 `time` 处采样轨道。
+    /// 在 `time` 处采样轨道；空轨道返回 `Color::WHITE`。
     pub fn sample(&self, time: f32) -> Color {
+        if self.times.is_empty() || self.values.len() < self.times.len() {
+            return Color::WHITE;
+        }
         let (i, a) = bracket(&self.times, time);
         match self.interpolation {
             KeyframeInterpolation::Step => self.values[i],
@@ -308,8 +326,11 @@ impl KeyframeBool {
         self.times.last().copied().unwrap_or(0.0)
     }
 
-    /// 在 `time` 处采样轨道（保持最近关键帧的值）。
+    /// 在 `time` 处采样轨道（保持最近关键帧的值）；空轨道返回 `false`。
     pub fn sample(&self, time: f32) -> bool {
+        if self.times.is_empty() || self.values.len() < self.times.len() {
+            return false;
+        }
         let (i, _) = bracket(&self.times, time);
         self.values[i]
     }
@@ -356,5 +377,39 @@ mod tests {
         assert!(!track.sample(0.0));
         assert!(track.sample(0.7));
         assert!(!track.sample(1.0));
+    }
+
+    #[test]
+    fn empty_tracks_sample_neutral_values() {
+        // 字段是 pub 且可经 serde 还原，空轨道能在绕过 new() 后抵达 sample。
+        let scalar = KeyframeScalar {
+            times: Vec::new(),
+            values: Vec::new(),
+            interpolation: KeyframeInterpolation::Linear,
+        };
+        assert_eq!(scalar.sample(0.5), 0.0);
+        let vec3 = KeyframeVec3 {
+            times: Vec::new(),
+            values: Vec::new(),
+            interpolation: KeyframeInterpolation::Linear,
+        };
+        assert_eq!(vec3.sample(0.5), Vec3::ZERO);
+        let quat = KeyframeQuat {
+            times: Vec::new(),
+            values: Vec::new(),
+            interpolation: KeyframeInterpolation::Linear,
+        };
+        assert_eq!(quat.sample(0.5), Quat::IDENTITY);
+        let color = KeyframeColor {
+            times: Vec::new(),
+            values: Vec::new(),
+            interpolation: KeyframeInterpolation::Linear,
+        };
+        assert_eq!(color.sample(0.5), Color::WHITE);
+        let boolean = KeyframeBool {
+            times: Vec::new(),
+            values: Vec::new(),
+        };
+        assert!(!boolean.sample(0.5));
     }
 }

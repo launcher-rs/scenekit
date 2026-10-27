@@ -8,7 +8,7 @@
 
 use scenekit_core::Color;
 use scenekit_math::Vec3;
-use scenekit_math::float::{cos, sin, sqrt};
+use scenekit_math::float::{asin, cos, sin, sqrt};
 
 use crate::directional::DirectionalLight;
 
@@ -35,22 +35,23 @@ pub struct SunLight {
 }
 
 impl SunLight {
-    /// 由光线方向和强度构建一个太阳。
+    /// 由**指向太阳**的单位方向与强度构建一个太阳。
     ///
-    /// `direction` 会被归一化；零方向回退为垂直向下。太阳颜色跟随
-    /// `direction.y` 的仰角。
+    /// `sunward` 会被归一化；零方向视为太阳位于天顶。仰角为正时 `sunward.y`
+    /// 为正，因此 [`SunLight::direction`] 存为其反向——场景光照与着色器一致
+    /// 要求的行进方向（指向地面）。
     #[inline]
     #[must_use]
-    pub fn from_direction(direction: Vec3, intensity: f32) -> Self {
-        let direction = direction.normalize();
-        let direction = if direction.length_squared() < 1.0e-12 {
-            Vec3::new(0.0, -1.0, 0.0)
+    pub fn from_direction(sunward: Vec3, intensity: f32) -> Self {
+        let sunward = sunward.normalize();
+        let sunward = if sunward.length_squared() < 1.0e-12 {
+            Vec3::new(0.0, 1.0, 0.0)
         } else {
-            direction
+            sunward
         };
         Self {
-            color: sun_color_from_elevation(-direction.y),
-            direction,
+            color: sun_color_from_elevation(asin(sunward.y.clamp(-1.0, 1.0))),
+            direction: sunward * -1.0,
             intensity: intensity.max(0.0),
             angular_radius: 0.009_35,
         }
@@ -164,5 +165,28 @@ mod tests {
 
         let zero = SunLight::from_direction(Vec3::ZERO, 1.0);
         assert!((zero.direction.y + 1.0).abs() < 1.0e-5);
+    }
+
+    #[test]
+    fn high_suns_light_from_above_and_are_not_sunrise_red() {
+        // 仰角 0.9 rad 的太阳必须把光从上方打下来（direction.y < 0），且颜色
+        // 已离开日出的暖色端——两条约定都曾在此错位：字段语义与入参语义相反，
+        // 而仰角又被喂成了带反号的 sin 分量。
+        let sun = SunLight::from_elevation(0.9, 1.4, 3.0);
+        assert!(sun.direction.y < 0.0, "正午太阳必须向下照射");
+        assert!(
+            sun.color.g > 0.8 && sun.color.b > 0.6,
+            "高仰角不应停在日出红：{:?}",
+            sun.color
+        );
+
+        // 地平线以下保持日出红，且不越过地平线变成向上照。
+        let dusk = SunLight::from_elevation(-0.2, 0.0, 1.0);
+        assert!(dusk.direction.y > 0.0);
+        assert!(
+            dusk.color.g < 0.5 && dusk.color.b < 0.2,
+            "地平线以下的太阳应停在日出红：{:?}",
+            dusk.color
+        );
     }
 }
