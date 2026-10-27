@@ -17,8 +17,15 @@ pub struct Particle {
     ///
     /// 由发射器颜色播种；修改器曲线可能覆写它。
     pub color: [f32; 4],
+    /// 出生时的 rgba，寿命曲线的参照基值。
+    ///
+    /// 生成时快照（包含 `on_spawn` 的调整），生命周期修改器每步都从它
+    /// 重新推导 [`Particle::color`]，因此曲线是乘数而非逐帧复合。
+    pub base_color: [f32; 4],
     /// 公告板当前的世界空间半长。
     pub size: f32,
+    /// 出生时的世界空间半长，[`Particle::base_color`] 的尺寸对应物。
+    pub base_size: f32,
     /// 公告板绕视轴的旋转（弧度）。
     pub rotation: f32,
     /// 自生成以来的秒数。
@@ -61,7 +68,9 @@ mod tests {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
             color: [1.0; 4],
+            base_color: [1.0; 4],
             size: 1.0,
+            base_size: 1.0,
             rotation: 0.0,
             age: 0.75,
             lifetime: 1.0,

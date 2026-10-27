@@ -1,8 +1,8 @@
 //! CPU 粒子模拟器及其渲染批次输出。
 //!
 //! [`ParticleSystem`] 持有一块紧凑的 [`Particle`] 池，应用发射器的速率和
-//! 爆发，积分修改器模块，并将存活者折叠成可复用的 [`ParticleRenderBatch`]。
-//! 对给定的种子和步进序列，模拟完全确定。
+//! 爆发，按半隐式欧拉积分修改器与位置，并将存活者折叠成可复用的
+//! [`ParticleRenderBatch`]。对给定的种子和步进序列，模拟完全确定。
 
 use alloc::vec::Vec;
 
@@ -244,6 +244,7 @@ impl ParticleSystem {
 
     fn integrate(&mut self, dt: f32) {
         let modifiers = &*self.emitter.modifiers;
+        let spin = self.emitter.spin;
         let mut write_index = 0_usize;
         for read_index in 0..self.particles.len() {
             let mut particle = self.particles[read_index];
@@ -255,6 +256,11 @@ impl ParticleSystem {
             for modifier in modifiers {
                 modifier.update(&mut particle, dt, t);
             }
+            // 发射器的自转速度是基线速率，叠加在 SpinOverLife 之上。
+            particle.rotation += spin * dt;
+            // 半隐式欧拉，与 particles_compute.wgsl 的 `cs_main` 同序：
+            // 先让修改器改速度，再用新速度推进位置。
+            particle.position += particle.velocity * dt;
             self.particles[write_index] = particle;
             write_index += 1;
         }
@@ -287,7 +293,7 @@ impl ParticleSystem {
 mod tests {
     use super::*;
     use crate::curve::ColorCurve;
-    use crate::modules::{ColorOverLifetime, Drag, SizeOverLifetime};
+    use crate::modules::{ColorOverLifetime, Drag, Gravity, SizeOverLifetime};
     use scenekit_core::Color;
 
     fn fountain() -> ParticleEmitter {
@@ -399,5 +405,76 @@ mod tests {
         }
         assert_eq!(a.alive(), b.alive());
         assert_eq!(a.total_spawned(), b.total_spawned());
+    }
+
+    #[test]
+    fn pool_particles_advance_by_velocity() {
+        let emitter = fountain().with_rate(0.0).with_speed(3.0, 3.0);
+        let mut system = ParticleSystem::new(emitter, 32, 42);
+        system.spawn_burst(1);
+        let born = system.particles()[0];
+        let batch = system.update(1.0 / 60.0).clone();
+        let moved = Vec3::new(
+            batch.items[0].position[0],
+            batch.items[0].position[1],
+            batch.items[0].position[2],
+        );
+        assert!(
+            moved.distance(born.position) > 1.0e-3,
+            "a particle with velocity must travel, not merely age in place"
+        );
+    }
+
+    #[test]
+    fn emitter_spin_advances_the_baseline_rotation() {
+        let emitter = fountain().with_rate(0.0).with_spin(2.0);
+        let mut system = ParticleSystem::new(emitter, 8, 42);
+        system.spawn_burst(1);
+        system.update(0.5);
+        assert!(
+            (system.particles()[0].rotation - 1.0).abs() < 1.0e-5,
+            "rad/s must integrate against elapsed time"
+        );
+    }
+
+    #[test]
+    fn cpu_step_matches_the_wgsl_integrator() {
+        // cs_main 的逐步翻译：drag → gravity → 位置 → 寿命。
+        let dt = 1.0 / 60.0;
+        let drag = 0.5;
+        let gravity = Vec3::new(0.0, -9.81, 0.0);
+        let emitter = ParticleEmitter::new()
+            .with_rate(0.0)
+            .with_lifetime(4.0, 4.0)
+            .with_speed(3.0, 3.0)
+            .toward(Vec3::new(0.0, 1.0, 0.0))
+            .with_modifier(Drag::new(drag))
+            .with_modifier(Gravity::new(gravity));
+        let mut system = ParticleSystem::new(emitter, 8, 5);
+        assert_eq!(system.spawn_burst(1), 1);
+        let born = system.particles()[0];
+        system.update(dt);
+
+        let mut velocity = born.velocity;
+        velocity *= (1.0 - drag * dt).max(0.0);
+        velocity += gravity * dt;
+        let expected = born.position + velocity * dt;
+
+        let stepped = system.particles()[0];
+        for axis in 0..3 {
+            let (got, want) = (stepped.position.to_array()[axis], expected.to_array()[axis]);
+            assert!(
+                (got - want).abs() < 1.0e-5,
+                "axis {axis}: cpu {got} drifts from wgsl {want}"
+            );
+            let v_got = stepped.velocity.to_array()[axis];
+            let v_want = velocity.to_array()[axis];
+            assert!(
+                (v_got - v_want).abs() < 1.0e-5,
+                "axis {axis}: velocity {v_got} vs wgsl {v_want}"
+            );
+        }
+        assert_eq!(stepped.lifetime, born.lifetime);
+        assert!((stepped.age - born.age - dt).abs() < 1.0e-6);
     }
 }

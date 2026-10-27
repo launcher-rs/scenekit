@@ -136,3 +136,128 @@ fn compute_simulation_integrates_gravity_and_respawns() -> Result<(), ScenixErro
         Ok(())
     })
 }
+
+#[test]
+fn zero_lifetime_particles_are_eternal_on_both_tracks() -> Result<(), ScenixError> {
+    if !run_gpu_tests() {
+        return Ok(());
+    }
+    pollster::block_on(async {
+        let mut renderer = Renderer::headless(RendererConfig::new(64, 64)).await?;
+        let system_id = ParticleSystemId::new(4);
+        let material = marker_material();
+
+        // CPU 端 `is_dead` 要求 lifetime > 0，所以零寿命粒子永生。GPU 侧必须
+        // 同义：否则积分通道把它们当死槽，重生通道还会每步反复改写它们。
+        let emitter = ParticleEmitter::new()
+            .with_rate(0.0)
+            .with_lifetime(0.0, 0.0)
+            .with_size(0.3)
+            .with_speed(0.0, 0.0);
+        let mut source = ParticleSystem::new(emitter, 4, 7);
+        assert_eq!(source.spawn_burst(4), 4);
+
+        let params = ParticleComputeParams {
+            gravity_dt: [0.0, 0.0, 0.0, 0.25],
+            ..ParticleComputeParams::default()
+        };
+        renderer.register_particle_compute(system_id, &material, &source, &params)?;
+
+        // 预算拉满：永生槽位不该占用任何重生名额。
+        for _ in 0..3 {
+            renderer.simulate_particles_compute(system_id, &params, 2)?;
+            source.update(0.25);
+        }
+
+        let mut pool = Vec::new();
+        renderer.read_particle_pool(system_id, &mut pool)?;
+        let cpu = source.particles();
+        assert_eq!(pool.len(), cpu.len(), "CPU 端四颗零寿命粒子都还活着");
+        for (index, (gpu, cpu)) in pool.iter().zip(cpu).enumerate() {
+            assert!(
+                (gpu.pos_age[3] - cpu.age).abs() < 1e-5,
+                "slot {index}: GPU age {} must match the CPU reference {}",
+                gpu.pos_age[3],
+                cpu.age
+            );
+            assert_eq!(cpu.life_fraction(), 0.0, "CPU 寿命比为 0");
+            assert!(
+                (gpu.misc[0] - 1.0).abs() < 1e-6,
+                "slot {index}: life 为 0 时尺寸必须停在 size_from"
+            );
+            assert_eq!(gpu.color, [1.0, 1.0, 1.0, 1.0], "life 为 0 时颜色取出生色");
+            assert_eq!(
+                gpu.pos_age[..3],
+                cpu.position.to_array(),
+                "速度为零时位置不能动"
+            );
+        }
+        assert_eq!(
+            renderer.read_particle_ring(system_id)?,
+            0,
+            "没有死槽可重生，环形游标必须原地不动"
+        );
+
+        assert!(renderer.unregister_particles(system_id));
+        Ok(())
+    })
+}
+
+#[test]
+fn compute_reuse_writes_the_drawn_instance_buffer() -> Result<(), ScenixError> {
+    if !run_gpu_tests() {
+        return Ok(());
+    }
+    pollster::block_on(async {
+        let mut renderer = Renderer::headless(RendererConfig::new(64, 64)).await?;
+        let system_id = ParticleSystemId::new(3);
+        let material = marker_material();
+        let params = ParticleComputeParams {
+            gravity_dt: [0.0, -9.8, 0.0, 0.1],
+            ..ParticleComputeParams::default()
+        };
+
+        // 第一次安装留下 16 槽宽（1024 字节）的实例缓冲。
+        let wide = burst_system();
+        renderer.register_particle_compute(system_id, &material, &wide, &params)?;
+        renderer.simulate_particles_compute(system_id, &params, 0)?;
+
+        // 第二次安装只有 8 槽，会复用那块更宽的缓冲：计算必须写进复用的
+        // 缓冲，而不是写进随后被丢弃的窄缓冲。
+        let emitter = ParticleEmitter::new()
+            .with_rate(0.0)
+            .with_lifetime(2.0, 2.0)
+            .with_size(0.3)
+            .with_speed(5.0, 6.0)
+            .toward(Vec3::new(1.0, 0.0, 0.0));
+        let mut narrow = ParticleSystem::new(emitter, 8, 1234);
+        assert_eq!(narrow.spawn_burst(8), 8);
+        renderer.register_particle_compute(system_id, &material, &narrow, &params)?;
+        renderer.simulate_particles_compute(system_id, &params, 0)?;
+
+        let mut pool = Vec::new();
+        renderer.read_particle_pool(system_id, &mut pool)?;
+        assert_eq!(pool.len(), 8);
+        assert!(
+            pool.iter().all(|item| item.pos_age[0] > 0.4),
+            "the narrow pool travels along +X"
+        );
+
+        let mut instances = Vec::new();
+        renderer.read_particle_instances(system_id, &mut instances)?;
+        assert!(
+            instances.len() >= 8,
+            "the reused buffer keeps its older width"
+        );
+        for index in 0..8 {
+            assert_eq!(
+                instances[index].center_size[..3],
+                pool[index].pos_age[..3],
+                "instance {index} must mirror the buffer the compute pass wrote"
+            );
+        }
+
+        assert!(renderer.unregister_particles(system_id));
+        Ok(())
+    })
+}

@@ -219,15 +219,24 @@ impl ParticleEmitter {
         };
         let lifetime_min = self.lifetime_range.0.min(self.lifetime_range.1);
         let lifetime_max = self.lifetime_range.1.max(self.lifetime_range.0);
-        Particle {
+        let mut particle = Particle {
             position,
             velocity: direction * speed,
             color: self.color.to_array(),
+            base_color: self.color.to_array(),
             size: self.size,
+            base_size: self.size,
             rotation: 0.0,
             age: 0.0,
             lifetime: rng.range(lifetime_min, lifetime_max).max(0.0),
+        };
+        for modifier in &self.modifiers {
+            modifier.on_spawn(&mut particle, rng);
         }
+        // 基值在 on_spawn 之后快照，因此出生抖动会被寿命曲线当作参照。
+        particle.base_color = particle.color;
+        particle.base_size = particle.size;
+        particle
     }
 }
 

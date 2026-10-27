@@ -58,7 +58,13 @@ impl ScalarCurve {
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
             return 1.0;
         };
-        let t = t.clamp(first.0, last.0);
+        // NaN 时间键经 total_cmp 排到末尾，min > max 会让 clamp 断言 panic；
+        // 此时不做钳位，求值循环自然回退到末键值。
+        let t = if first.0 <= last.0 {
+            t.clamp(first.0, last.0)
+        } else {
+            t
+        };
         for window in keys.windows(2) {
             let (t0, v0) = (window[0].0, window[0].1);
             let (t1, v1) = (window[1].0, window[1].1);
@@ -116,7 +122,12 @@ impl ColorCurve {
         let (Some(first), Some(last)) = (keys.first(), keys.last()) else {
             return [1.0, 1.0, 1.0, 1.0];
         };
-        let t = t.clamp(first.0, last.0);
+        // 与 [`ScalarCurve::eval`] 相同：NaN 末键不能触发 clamp 的 min>max 断言。
+        let t = if first.0 <= last.0 {
+            t.clamp(first.0, last.0)
+        } else {
+            t
+        };
         for window in keys.windows(2) {
             let (t0, v0) = (window[0].0, window[0].1);
             let (t1, v1) = (window[1].0, window[1].1);
@@ -189,5 +200,24 @@ mod tests {
         assert!((mid[0] - 0.5) < 1e-6 && (mid[1] - 0.5) < 1e-6);
         assert!((mid[3] - 0.5) < 1e-6);
         assert_eq!(curve.eval(-1.0), [1.0, 0.0, 0.0, 1.0]);
+    }
+
+    #[test]
+    fn nan_time_keys_do_not_poison_evaluation() {
+        // total_cmp 把 NaN 排到末尾，此时 clamp(first, NaN) 的 min > max
+        // 断言会 panic；求值必须保持有限。
+        let scalar = ScalarCurve::new(alloc::vec![(1.0, 1.0), (f32::NAN, 0.5), (0.5, 0.2)]);
+        let value = scalar.eval(0.75);
+        assert!(value.is_finite(), "scalar eval produced {value}");
+        let color = ColorCurve::new(alloc::vec![
+            (1.0, [1.0; 4]),
+            (f32::NAN, [0.5; 4]),
+            (0.5, [0.2; 4]),
+        ]);
+        let rgba = color.eval(0.75);
+        assert!(
+            rgba.iter().all(|channel| channel.is_finite()),
+            "color eval produced {rgba:?}"
+        );
     }
 }

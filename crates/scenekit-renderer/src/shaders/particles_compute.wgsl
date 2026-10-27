@@ -94,7 +94,9 @@ fn cs_main(
     out.uv_rect = sim.uv_rect;
     out.rotation_pad = vec4<f32>(particle.misc.y, 0.0, 0.0, 0.0);
 
-    if particle.pos_age.w < particle.vel_life.w {
+    // 零（或负）寿命在 CPU 端表示永生：`Particle::is_dead` 要求 lifetime > 0。
+    // 这里必须同义，否则零寿命槽位每一步都被当成死槽反复重生。
+    if particle.vel_life.w <= 0.0 || particle.pos_age.w < particle.vel_life.w {
         var integrated = particle;
         var velocity = integrated.vel_life.xyz;
         let drag = max(sim.knobs.x, 0.0);
@@ -104,7 +106,13 @@ fn cs_main(
         integrated.pos_age = vec4<f32>(stepped, integrated.pos_age.w + dt);
         integrated.vel_life = vec4<f32>(velocity, integrated.vel_life.w);
 
-        let life = clamp(integrated.pos_age.w / integrated.vel_life.w, 0.0, 1.0);
+        // 与 `Particle::life_fraction` 同式：零寿命的寿命比固定在 0，不做 0/0。
+        let lifetime = integrated.vel_life.w;
+        let life = select(
+            0.0,
+            clamp(integrated.pos_age.w / max(lifetime, 1.0e-6), 0.0, 1.0),
+            lifetime > 0.0,
+        );
         integrated.misc.x = mix(sim.knobs.w, sim.fade.x, life);
         integrated.color = mix(sim.color_from, sim.color_to, life);
 
@@ -138,7 +146,8 @@ fn cs_respawn(@builtin(global_invocation_id) gid: vec3<u32>) {
     while scan < pool_len && claimed < budget {
         let slot = (cursor + scan) % pool_len;
         let particle = pool[slot];
-        if particle.pos_age.w >= particle.vel_life.w {
+        // 与 `cs_main` 同一死亡判据：零寿命永不进重生窗口。
+        if particle.vel_life.w > 0.0 && particle.pos_age.w >= particle.vel_life.w {
             var born = PoolItem();
             let lifetime = mix(sim.fade.y, sim.fade.z, random01(slot, 1u));
             let speed = mix(sim.fade.w, sim.origin.w, random01(slot, 2u));

@@ -77,11 +77,11 @@ impl ParticleModifier for Drag {
     }
 }
 
-/// 在粒子 lifetime 内将粒子颜色乘以一条 rgba 渐变。
+/// 在粒子 lifetime 内把出生颜色（[`Particle::base_color`]）乘以一条 rgba 渐变。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ColorOverLifetime {
-    /// rgba 乘数渐变；对当前颜色逐分量施加。
+    /// rgba 乘数渐变；每步对出生颜色逐分量求值，因此不随帧数复合。
     pub curve: ColorCurve,
 }
 
@@ -102,17 +102,21 @@ impl ColorOverLifetime {
 impl ParticleModifier for ColorOverLifetime {
     #[inline]
     fn update(&self, particle: &mut Particle, _dt: f32, t: f32) {
-        for (channel, multiplier) in particle.color.iter_mut().zip(self.curve.eval(t)) {
-            *channel *= multiplier;
+        // 从出生基值重新求值，而不是在当前颜色上继续相乘：逐步复合会让
+        // 淡出在几帧内塌到 0，也与 particles_compute.wgsl 的
+        // `mix(color_from, color_to, life)` 对不上。
+        let multipliers = self.curve.eval(t);
+        for (channel, multiplier) in multipliers.iter().enumerate() {
+            particle.color[channel] = particle.base_color[channel] * multiplier;
         }
     }
 }
 
-/// 在粒子 lifetime 内乘以公告板尺寸。
+/// 在粒子 lifetime 内把出生尺寸（[`Particle::base_size`]）乘以一条渐变。
 #[derive(Clone, Debug, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SizeOverLifetime {
-    /// 在寿命比例处求值的尺寸乘数渐变。
+    /// 在寿命比例处求值的尺寸乘数渐变；每步对出生尺寸求值，不随帧数复合。
     pub curve: ScalarCurve,
 }
 
@@ -133,7 +137,8 @@ impl SizeOverLifetime {
 impl ParticleModifier for SizeOverLifetime {
     #[inline]
     fn update(&self, particle: &mut Particle, _dt: f32, t: f32) {
-        particle.size *= self.curve.eval(t);
+        // 同 ColorOverLifetime：对出生尺寸求值，避免逐帧复合塌缩。
+        particle.size = particle.base_size * self.curve.eval(t);
     }
 }
 
@@ -236,7 +241,9 @@ mod tests {
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
             color: [1.0; 4],
+            base_color: [1.0; 4],
             size: 1.0,
+            base_size: 1.0,
             rotation: 0.0,
             age: 0.0,
             lifetime: 1.0,
@@ -270,6 +277,65 @@ mod tests {
         let mut p2 = particle();
         SizeOverLifetime::from_to(1.0, 0.0).update(&mut p2, 0.016, 0.5);
         assert!((p2.size - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn over_lifetime_curves_do_not_compound_across_frames() {
+        let mut p = particle();
+        p.base_color = [0.8, 0.5, 0.25, 1.0];
+        p.color = p.base_color;
+        p.base_size = 0.4;
+        p.size = 0.4;
+        let color = ColorOverLifetime::fade_to([0.0, 0.0, 0.0, 0.0]);
+        let size = SizeOverLifetime::from_to(1.0, 0.5);
+        for _ in 0..4 {
+            color.update(&mut p, 1.0 / 60.0, 0.25);
+            size.update(&mut p, 1.0 / 60.0, 0.25);
+        }
+        let expected = [0.6, 0.375, 0.1875, 0.75];
+        for (channel, want) in expected.iter().enumerate() {
+            let got = p.color[channel];
+            assert!(
+                (got - want).abs() < 1.0e-6,
+                "channel {channel}: {got} vs {want}"
+            );
+        }
+        assert!(
+            (p.size - 0.35).abs() < 1.0e-6,
+            "size stays on the curve instead of its fourth power"
+        );
+    }
+
+    #[test]
+    fn over_lifetime_matches_the_wgsl_life_mix() {
+        // particles_compute.wgsl 直接按寿命重设颜色与尺寸：
+        //   color = mix(color_from, color_to, life); misc.x = mix(size_from, size_to, life)
+        // 出生色为 `base`、乘数曲线为 from_to(1 → to) 时，CPU 必须落在同一值上。
+        let base = [0.8, 0.5, 0.25, 1.0];
+        let mut p = particle();
+        p.base_color = base;
+        p.color = base;
+        p.base_size = 0.4;
+        p.size = 0.4;
+        let life = 0.25;
+        ColorOverLifetime::new(ColorCurve::from_to([1.0; 4], [0.4, 0.2, 0.0, 0.0])).update(
+            &mut p,
+            1.0 / 60.0,
+            life,
+        );
+        SizeOverLifetime::from_to(1.0, 0.5).update(&mut p, 1.0 / 60.0, life);
+
+        for channel in 0..4 {
+            let death = base[channel] * [0.4, 0.2, 0.0, 0.0][channel];
+            let wgsl = base[channel] + (death - base[channel]) * life;
+            assert!(
+                (p.color[channel] - wgsl).abs() < 1.0e-6,
+                "channel {channel}: {} vs wgsl {wgsl}",
+                p.color[channel]
+            );
+        }
+        let wgsl_size = 0.4 + (0.4 * 0.5 - 0.4) * life;
+        assert!((p.size - wgsl_size).abs() < 1.0e-6);
     }
 
     #[test]

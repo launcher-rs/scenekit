@@ -44,7 +44,10 @@ pub const FULL_UV_RECT: [f32; 4] = [0.0, 0.0, 1.0, 1.0];
 /// CPU 绘制路径与计算输出共用的缓冲区用途。
 #[allow(dead_code)]
 fn particle_buffer_usage() -> wgpu::BufferUsages {
-    wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::STORAGE
+    wgpu::BufferUsages::VERTEX
+        | wgpu::BufferUsages::COPY_DST
+        | wgpu::BufferUsages::COPY_SRC
+        | wgpu::BufferUsages::STORAGE
 }
 
 /// 一个 64 字节的绘制实例。
@@ -294,6 +297,10 @@ impl ParticleRegistry {
         self.slots
             .get(&system_id)
             .and_then(|slot| slot.compute.as_ref())
+    }
+
+    pub(crate) fn slot(&self, system_id: ParticleSystemId) -> Option<&DrawSlot> {
+        self.slots.get(&system_id)
     }
 
     pub(crate) fn take(&mut self, system_id: ParticleSystemId) -> Option<DrawSlot> {
@@ -733,12 +740,20 @@ impl ParticleResources {
             0,
             bytemuck::bytes_of::<ParticleComputeParams>(params),
         );
-        let instance_buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scenekit.particles.compute.instances"),
-            size: pool_len as u64 * PARTICLE_INSTANCE_STRIDE,
-            usage: particle_buffer_usage(),
-            mapped_at_creation: false,
-        });
+        // 先决定实例缓冲区，再建绑组：绑组必须绑住绘制通道实际读取的那一块，
+        // 否则复用更宽槽位时计算结果会写进一块无人读取的孤儿缓冲。
+        let instance_bytes = pool_len as u64 * PARTICLE_INSTANCE_STRIDE;
+        let instance_buffer = match self.registry.take(system_id) {
+            Some(existing) if existing.instance_buffer.size() >= instance_bytes => {
+                existing.instance_buffer
+            }
+            _ => gpu.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scenekit.particles.compute.instances"),
+                size: instance_bytes.max(PARTICLE_INSTANCE_STRIDE),
+                usage: particle_buffer_usage(),
+                mapped_at_creation: false,
+            }),
+        };
         let group = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scenekit.particles.compute.group"),
             layout: &self.compute_layout,
@@ -778,16 +793,6 @@ impl ParticleResources {
             ],
         });
 
-        // Reuse a previously wider instance buffer when one exists.
-        let instance_buffer = match self.registry.take(system_id) {
-            Some(existing)
-                if existing.instance_buffer.size()
-                    >= pool_len as u64 * PARTICLE_INSTANCE_STRIDE =>
-            {
-                existing.instance_buffer
-            }
-            _ => instance_buffer,
-        };
         self.registry.insert(
             system_id,
             DrawSlot {
@@ -853,6 +858,62 @@ impl ParticleResources {
             .get_mapped_range()
             .map_err(|_| ValidationError::InvalidState)?;
         let records: &[PoolItemUniform] = bytemuck::cast_slice(mapped.as_ref());
+        output.extend(records.iter().copied());
+        drop(mapped);
+        staging.unmap();
+        Ok(())
+    }
+
+    /// 供检查与测试使用的实例缓冲字节拷贝（feature `particles`）。
+    ///
+    /// 存在的意义：计算通道写入的必须正是绘制通道读取的那一块缓冲。复用
+    /// 更宽的历史槽位时，绑组若仍指向新建的窄缓冲，绘制就会停留在旧数据上。
+    pub(crate) fn read_instances(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        system_id: ParticleSystemId,
+        output: &mut Vec<ParticleInstanceUniform>,
+    ) -> Result<(), ValidationError> {
+        output.clear();
+        let slot = self
+            .registry
+            .slot(system_id)
+            .filter(|slot| slot.compute.is_some())
+            .ok_or(ValidationError::InvalidId)?;
+        let bytes = slot.instance_buffer.size();
+        if bytes == 0 {
+            return Ok(());
+        }
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scenekit.particles.instances.readback"),
+            size: bytes,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("scenekit.particles.instances.readback.encoder"),
+        });
+        encoder.copy_buffer_to_buffer(&slot.instance_buffer, 0, &staging, 0, bytes);
+        queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|_| ValidationError::InvalidState)?;
+        receiver
+            .recv()
+            .map_err(|_| ValidationError::InvalidState)?
+            .map_err(|_| ValidationError::InvalidState)?;
+
+        let mapped = slice
+            .get_mapped_range()
+            .map_err(|_| ValidationError::InvalidState)?;
+        let records: &[ParticleInstanceUniform] = bytemuck::cast_slice(mapped.as_ref());
         output.extend(records.iter().copied());
         drop(mapped);
         staging.unmap();
