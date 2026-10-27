@@ -119,7 +119,14 @@ impl TimelinePreview {
     /// 拖拽播放头，吸附到帧网格。
     pub fn scrub(&mut self, time_seconds: f32) -> TimelineFrame {
         let snapped = (time_seconds * TIMELINE_SNAP_FPS).round() / TIMELINE_SNAP_FPS;
-        self.time = snapped.clamp(0.0, self.duration);
+        // duration 是 pub 字段，可经 serde 还原为负值或非有限值。
+        let limit = if self.duration.is_finite() {
+            self.duration.max(0.0)
+        } else {
+            0.0
+        };
+        let snapped = if snapped.is_finite() { snapped } else { 0.0 };
+        self.time = snapped.clamp(0.0, limit);
         TimelineFrame {
             time: self.time,
             iteration: self.iteration,
@@ -153,5 +160,20 @@ impl TimelinePreview {
 
     fn finished_now(&self) -> bool {
         matches!(self.loop_mode, LoopMode::Once) && self.time >= self.duration
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::TimelinePreview;
+
+    #[test]
+    fn negative_duration_does_not_panic_on_scrub() {
+        // duration 是 pub 字段且可经 serde 还原，负值绕过了 new() 的钳制。
+        let mut preview = TimelinePreview::new(2.0);
+        preview.duration = -1.0;
+        let frame = preview.scrub(0.5);
+        assert_eq!(frame.time, 0.0);
+        assert!((preview.time() - 0.0).abs() < 1.0e-6);
     }
 }

@@ -243,7 +243,8 @@ pub fn axis_pick(ray: Ray3, origin: Vec3) -> Option<(GizmoAxis, f32)> {
             continue; // 平行：指针无法把它区分为不同的句柄。
         }
         let ray_t = (b * e - d) / denom;
-        let axis_t = e - b * ray_t;
+        // 轴参数是 (a*e - b*d)/denom 在 a=c=1 时的化简，即 e + b*ray_t。
+        let axis_t = e + b * ray_t;
 
         // 句柄是一段有限线段，而非无限直线。
         if !(0.0..=GIZMO_HALF_LENGTH).contains(&axis_t) {

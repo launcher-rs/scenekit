@@ -196,6 +196,17 @@ fn axis_pick_picks_nearest_handle() {
     assert_eq!(axis, GizmoAxis::X);
     assert!((t - 0.5).abs() < 1.0e-4, "handle param {t}");
 
+    // 斜射线回归：轴参数符号曾经取反（e - b*ray_t），b≠0 时正半轴的句柄
+    // 会被算到负侧而被 0..=GIZMO_HALF_LENGTH 拒掉。此射线精确穿过 +X 句柄
+    // 的中点，方向为单位向量 (-0.5, 0.5, 1/√2)。
+    let oblique = Ray3 {
+        origin: Vec3::new(1.5, -1.0, -2.0 * core::f32::consts::FRAC_1_SQRT_2),
+        direction: Vec3::new(-0.5, 0.5, core::f32::consts::FRAC_1_SQRT_2),
+    };
+    let (axis, t) = axis_pick(oblique, Vec3::ZERO).expect("斜射线仍应命中 +X 句柄");
+    assert_eq!(axis, GizmoAxis::X);
+    assert!((t - 0.5).abs() < 1.0e-4, "handle param {t}");
+
     // A ray missing every handle finds nothing.
     let miss = Ray3 {
         origin: Vec3::new(5.0, 3.0, 5.0),
