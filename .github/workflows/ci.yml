@@ -115,16 +115,16 @@ jobs:
           cargo check -p scenekit --no-default-features --features egui
 
   msrv:
-    name: Minimum supported Rust 1.89
+    name: Minimum supported Rust 1.98
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rust 1.89
+      - name: Install Rust 1.98
         uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: "1.89"
+          toolchain: "1.98"
 
       - uses: Swatinem/rust-cache@v2
 
@@ -152,7 +152,7 @@ jobs:
         run: cargo llvm-cov --workspace --all-features
 
   renderer-gpu:
-    name: Renderer and post GPU smoke (lavapipe)
+    name: GPU smoke tests (lavapipe)
     runs-on: ubuntu-latest
 
     env:
@@ -174,3 +174,8 @@ jobs:
 
       - name: Test renderer and post GPU paths
         run: cargo test -p scenekit-renderer -p scenekit-post --all-features
+
+      # nodes_gpu 挂在门面 crate 上，不在上面两个包里；不加这一步它永远只在
+      # 无 GPU 的 test 车道里静默跳过。
+      - name: Test facade node-graph GPU path
+        run: cargo test -p scenekit --test nodes_gpu --all-features

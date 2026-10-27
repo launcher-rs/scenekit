@@ -58,7 +58,7 @@ ui = ["dep:scenekit-ui"]
 animato = ["dep:scenekit-animato", "scenekit-editor?/timeline"]
 wasm = ["dep:scenekit-wasm"]
 libm = ["scenekit-math/libm"]
-serde = ["scenekit-math/serde", "scenekit-core/serde", "scenekit-input/serde", "scenekit-scene?/serde", "scenekit-camera?/serde", "scenekit-mesh?/serde", "scenekit-material?/serde", "scenekit-particles?/serde", "scenekit-light?/serde", "scenekit-texture?/serde", "scenekit-loader?/serde", "scenekit-post?/serde", "scenekit-renderer?/serde", "scenekit-raycaster?/serde", "scenekit-helpers?/serde", "scenekit-animato?/serde", "scenekit-wasm?/serde", "scenekit-terrain?/serde", "scenekit-sky?/serde", "scenekit-water?/serde", "scenekit-xr?/serde", "scenekit-audio?/serde", "scenekit-physics?/serde", "scenekit-ui?/serde", "scenekit-editor?/serde"]
+serde = ["scenekit-math/serde", "scenekit-core/serde", "scenekit-input/serde", "scenekit-scene?/serde", "scenekit-camera?/serde", "scenekit-mesh?/serde", "scenekit-nodes?/serde", "scenekit-material?/serde", "scenekit-particles?/serde", "scenekit-light?/serde", "scenekit-texture?/serde", "scenekit-loader?/serde", "scenekit-post?/serde", "scenekit-renderer?/serde", "scenekit-raycaster?/serde", "scenekit-helpers?/serde", "scenekit-animato?/serde", "scenekit-wasm?/serde", "scenekit-terrain?/serde", "scenekit-sky?/serde", "scenekit-water?/serde", "scenekit-xr?/serde", "scenekit-audio?/serde", "scenekit-physics?/serde", "scenekit-ui?/serde", "scenekit-editor?/serde"]
 approx = ["scenekit-math/approx"]
 gpu = ["scenekit-core/gpu"]
 
