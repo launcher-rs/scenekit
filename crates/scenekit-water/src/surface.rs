@@ -155,7 +155,9 @@ impl WaterSurface {
     #[must_use]
     pub fn geometry(&self, time: f32) -> Geometry {
         let min = self.config.world_extents().0;
-        let segments = self.config.segments;
+        // `segments` 只在 `WaterConfig::new` 里钳制过；字段是 pub 且可被 serde
+        // 还原，因此这里再兜一次，否则 0 会让 step 变成 inf、UV 变成 0/0。
+        let segments = self.config.segments.max(1);
         let step_x = self.config.width / segments as f32;
         let step_z = self.config.depth / segments as f32;
 
@@ -166,9 +168,14 @@ impl WaterSurface {
             for column in 0..=segments {
                 let x = min.x + column as f32 * step_x;
                 let z = min.y + row as f32 * step_z;
-                let sample = self.waves.evaluate(Vec2::new(x, z), time).position;
-                positions.push(Vec3::new(x, self.config.plane_height + sample.y, z));
+                // 采样点用未位移的格点，与顶点着色器一致；位移的三个分量全部
+                // 采用，只取 y 会让这块"物理代理"网格在水平方向落后于画面。
                 let wave = self.waves.evaluate(Vec2::new(x, z), time);
+                positions.push(Vec3::new(
+                    wave.position.x,
+                    self.config.plane_height + wave.position.y,
+                    wave.position.z,
+                ));
                 normals.push(wave.normal);
                 uvs.push(scenekit_math::Vec2::new(
                     column as f32 / segments as f32,

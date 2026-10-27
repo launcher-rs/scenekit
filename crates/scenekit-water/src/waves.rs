@@ -73,8 +73,9 @@ pub struct WaveSample {
 
 /// 一同求值的 Gerstner 波栈。
 ///
-/// 出色的水面只需少数几个波；scenekit 的水面 WGSL 最多打包四个，因此
-/// 波场钳制在 `MAX_WAVES`（16 的应急上限保留用于 CPU 回放/测试）。
+/// 出色的水面只需少数几个波；渲染器每个 uniform 只打包前 `MAX_WAVES`（4）个，
+/// 所以第 5 个以后的波只参与 CPU 求值，永远不会出现在画面上。波栈本身容忍
+/// 到 16 个，供离线回放与测试使用；要与渲染结果一致就把波数留在 4 以内。
 #[derive(Clone, Debug, Default, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct WaveField {
@@ -84,6 +85,9 @@ pub struct WaveField {
 /// 渲染器每个 uniform 包始终能处理四个波。
 pub const MAX_WAVES: usize = 4;
 
+/// CPU 侧波栈的应急上限：允许离线回放更多波，但只有前 [`MAX_WAVES`] 个会上屏。
+const CPU_MAX_WAVES: usize = 16;
+
 impl WaveField {
     /// 创建空的波场。
     #[inline]
@@ -91,9 +95,10 @@ impl WaveField {
         Self { waves: Vec::new() }
     }
 
-    /// 添加一个波（超出上限的波将被忽略）。
+    /// 添加一个波；超出 CPU 上限 16 的波会被忽略。注意只有前
+    /// [`MAX_WAVES`] 个会被渲染器打包上 GPU。
     pub fn push(&mut self, wave: GerstnerWave) {
-        if self.waves.len() < 16 {
+        if self.waves.len() < CPU_MAX_WAVES {
             self.waves.push(wave);
         }
     }
@@ -136,11 +141,7 @@ impl WaveField {
     #[must_use]
     pub fn evaluate(&self, point: Vec2, time: f32) -> WaveSample {
         let mut displacement = Vec3::new(point.x, 0.0, point.y);
-        let mut tangent_x = 0.0_f32;
-        let mut tangent_z = 0.0_f32;
-        let mut vertical = 0.0_f32;
-        let mut slope_x = 0.0_f32;
-        let mut slope_z = 0.0_f32;
+        let mut normal = Vec3::new(0.0, 1.0, 0.0);
         let mut crest = 0.0_f32;
 
         for wave in &self.waves {
@@ -148,7 +149,9 @@ impl WaveField {
             let number = wave.wave_number();
             let steepness = wave.steepness;
             let amplitude = steepness / number.max(1.0e-4);
-            let phase_motion = number * direction.dot(point) + phase_time(wave, time);
+            // 与 water_surface.wgsl 同式：`f = k * (dot(dir, p) - c * t)`。
+            // 相位项取负号，波才朝 direction 推进而不是迎面反向移动。
+            let phase_motion = number * direction.dot(point) - phase_time(wave, time);
             let sin_phase = sin(phase_motion);
             let cos_phase = cos(phase_motion);
 
@@ -156,24 +159,21 @@ impl WaveField {
             displacement.y += amplitude * sin_phase;
             displacement.z += amplitude * direction.y * cos_phase;
 
-            // 法线重建（GPU Gems 第 1 章的偏导数求和）。
-            slope_x += direction.x * number * amplitude * cos_phase;
-            slope_z += direction.y * number * amplitude * cos_phase;
-            vertical += steepness * number * amplitude * sin_phase;
+            // 法线重建（GPU Gems 第 1 章的偏导数求和），逐项对应 WGSL 的
+            // `wave_normal.x/z -= dir * steep * cos(f)`、`.y -= steep * sin(f)`。
+            // 注意 `k * amplitude == steepness`，竖直项因此是 Q·sin 而非 Q²·sin。
+            normal.x -= direction.x * steepness * cos_phase;
+            normal.z -= direction.y * steepness * cos_phase;
+            normal.y -= steepness * sin_phase;
 
-            tangent_x += direction.y * number * amplitude * cos_phase;
-            tangent_z += direction.x * number * amplitude * cos_phase;
-
-            // 当 sin 相位在陡峭度下接近最大值时波峰升高。
-            crest += steepness * sin_phase.max(0.0);
+            // 波峰因子按 WGSL 累加有符号值（不做逐波 max/clamp），归一化留给
+            // 泡沫遮罩，两侧才不会一个早现泡沫一个晚现。
+            crest += steepness * sin_phase;
         }
 
-        // 竖直分量随水平位移压缩；对其缩放，以免高浪盖过几何的内凹。
-        let normal =
-            Vec3::new(-slope_x * tangent_z, 1.0 - vertical, -slope_z * tangent_x).normalize();
         WaveSample {
             position: displacement,
-            normal,
+            normal: normal.normalize(),
             crest: crest.clamp(0.0, 1.0),
         }
     }
@@ -227,6 +227,63 @@ mod tests {
         let flat = GerstnerWave::new(Vec2::ZERO, -4.0, 0.0);
         assert_eq!(flat.steepness, 0.0);
         assert!(flat.wavelength > 0.0);
+    }
+
+    #[test]
+    fn evaluate_matches_the_water_wgsl() {
+        // 逐字翻译 water_surface.wgsl 的 vs_main 波循环（含 steep/wavelength
+        // 的 1e-4 跳过条件），钉死 CPU 求值与 GPU 顶点位移/法线/波峰同式。
+        use super::{MAX_WAVES, NormalizeUp};
+        use scenekit_math::Vec3;
+        use scenekit_math::float::{cos, sin, sqrt};
+
+        let field = WaveField::ocean_shore();
+        let point = Vec2::new(3.25, -7.5);
+        let time = 2.3;
+
+        let mut expected = Vec3::new(point.x, 0.0, point.y);
+        let mut normal = Vec3::new(0.0, 1.0, 0.0);
+        let mut crest = 0.0_f32;
+        for wave in field.waves().iter().take(MAX_WAVES) {
+            let steepness = wave.steepness;
+            let wavelength = wave.wavelength;
+            if !(steepness > 0.0001 && wavelength > 0.0001) {
+                continue;
+            }
+            let dir = wave.direction.normalize_or_up();
+            let k = core::f32::consts::TAU / wavelength;
+            let c = sqrt(9.8 / k);
+            let f = k * (dir.x * point.x + dir.y * point.y - c * time);
+            let amplitude = steepness / k;
+            expected.x += dir.x * amplitude * cos(f);
+            expected.z += dir.y * amplitude * cos(f);
+            expected.y += amplitude * sin(f);
+            normal.x -= dir.x * steepness * cos(f);
+            normal.z -= dir.y * steepness * cos(f);
+            normal.y -= steepness * sin(f);
+            crest += steepness * sin(f);
+        }
+        let normal = normal.normalize();
+
+        let sample = field.evaluate(point, time);
+        assert!(
+            (sample.position - expected).length() < 1.0e-4,
+            "位移分叉：CPU {:?} vs WGSL {:?}",
+            sample.position,
+            expected
+        );
+        assert!(
+            (sample.normal - normal).length() < 1.0e-5,
+            "法线分叉：CPU {:?} vs WGSL {:?}",
+            sample.normal,
+            normal
+        );
+        assert!(
+            (sample.crest - crest.clamp(0.0, 1.0)).abs() < 1.0e-5,
+            "波峰分叉：CPU {} vs WGSL {}",
+            sample.crest,
+            crest
+        );
     }
 
     #[test]

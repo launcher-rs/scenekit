@@ -157,9 +157,22 @@ fn water_surfaces_displace_fresnel_and_murk() {
     let geometry = surface.geometry(0.6);
     assert_eq!(geometry.vertex_count(), 49);
     assert_eq!(geometry.triangle_count(), 72);
-    for (vertex, normal) in geometry.positions.iter().take(6).zip(&geometry.normals) {
-        let expected = surface.height_at(vertex.x, vertex.z, 0.6);
-        assert!((vertex.y - expected).abs() < 1.0e-4);
+    // 顶点带 Gerstner 水平位移（与 water_surface.wgsl 同式），高度必须按
+    // 未位移的格点求值；拿位移后的 x/z 反查会系统性错位。
+    let min = surface.config.world_extents().0;
+    let stride = surface.config.segments as usize + 1;
+    let step_x = surface.config.width / surface.config.segments as f32;
+    let step_z = surface.config.depth / surface.config.segments as f32;
+    for (index, vertex) in geometry.positions.iter().enumerate() {
+        let grid_x = min.x + (index % stride) as f32 * step_x;
+        let grid_z = min.y + (index / stride) as f32 * step_z;
+        let expected = surface.height_at(grid_x, grid_z, 0.6);
+        assert!(
+            (vertex.y - expected).abs() < 1.0e-4,
+            "顶点 {vertex:?} 的高度偏离格点 ({grid_x}, {grid_z}) 的 {expected}"
+        );
+    }
+    for normal in geometry.normals.iter().take(6) {
         assert!((normal.length() - 1.0).abs() < 5.0e-3);
     }
 

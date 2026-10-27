@@ -47,13 +47,31 @@ fn surface_geometry_matches_wave_heights() {
         "water uses uniforms, not splats"
     );
 
-    for vertex in geometry.positions.iter().take(6) {
-        let expected = surface.height_at(vertex.x, vertex.z, 0.6);
+    // 顶点带水平位移（与 water_surface.wgsl 的 vs_main 一致），因此高度必须按
+    // 未位移的格点求值；此前几何只取 y，代理网格在水平方向落后画面可达数米。
+    let min = surface.config.world_extents().0;
+    let stride = surface.config.segments as usize + 1;
+    let step_x = surface.config.width / surface.config.segments as f32;
+    let step_z = surface.config.depth / surface.config.segments as f32;
+    let mut max_shift = 0.0_f32;
+    for (index, vertex) in geometry.positions.iter().enumerate() {
+        let grid_x = min.x + (index % stride) as f32 * step_x;
+        let grid_z = min.y + (index / stride) as f32 * step_z;
+        let expected = surface.height_at(grid_x, grid_z, 0.6);
         assert!(
             (vertex.y - expected).abs() < 1.0e-4,
-            "vertex height {vertex:?} drifts from {expected}"
+            "顶点 {vertex:?} 的高度偏离格点 ({grid_x}, {grid_z}) 的 {expected}"
         );
+        let shift = ((vertex.x - grid_x) * (vertex.x - grid_x)
+            + (vertex.z - grid_z) * (vertex.z - grid_z))
+            .sqrt();
+        max_shift = max_shift.max(shift);
     }
+    assert!(
+        max_shift > 0.05,
+        "Gerstner 水平位移必须出现在代理几何里，实测最大 {max_shift}"
+    );
+
     for normal in geometry.normals.iter().take(6) {
         assert!((normal.length() - 1.0).abs() < 5.0e-3);
     }

@@ -53,15 +53,6 @@ pub(crate) struct EnvironmentSlot {
     textures: [Option<TextureId>; 2],
     mesh: GpuMesh,
     aabb: Aabb,
-    transparent: bool,
-}
-
-impl EnvironmentSlot {
-    /// 水面绘制是否使用 alpha 混合（仅用于诊断）。
-    #[allow(dead_code)]
-    pub(crate) const fn transparent_kind(&self) -> bool {
-        self.transparent
-    }
 }
 
 impl EnvironmentSlot {
@@ -255,7 +246,6 @@ fn build_slot(
     uniform: [u8; ENV_UNIFORM_SIZE],
     textures: [Option<TextureId>; 2],
     geometry: scenekit_mesh::Geometry,
-    transparent: bool,
 ) -> Result<EnvironmentSlot, scenekit_core::ValidationError> {
     let packed = crate::gpu_scene::GpuScene::pack_geometry(&geometry)?;
     let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -276,7 +266,6 @@ fn build_slot(
         textures,
         mesh,
         aabb,
-        transparent,
     })
 }
 
@@ -296,7 +285,6 @@ pub(crate) fn build_terrain_slot(
         pack_terrain_uniform(material),
         textures,
         geometry.clone(),
-        false,
     )
 }
 
@@ -314,7 +302,6 @@ pub(crate) fn build_sky_slot(
         pack_sky_uniform(material),
         [None, None],
         sky_dome_geometry(32, 16),
-        false,
     )
 }
 
@@ -335,7 +322,6 @@ pub(crate) fn build_water_slot(
         pack_water_uniform(material, waves),
         textures,
         water_patch_geometry(32),
-        true,
     )
 }
 
