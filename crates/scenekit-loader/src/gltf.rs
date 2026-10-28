@@ -27,6 +27,9 @@ pub struct LoaderOptions {
     pub generate_missing_normals: bool,
     /// 将所有解码的图像转换为 RGBA8 纹理。
     pub decode_images: bool,
+    /// 任一边超过该值的图像在解码后等比缩小；`None` 保留原始尺寸。
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub max_texture_size: Option<u32>,
 }
 
 impl Default for LoaderOptions {
@@ -35,6 +38,7 @@ impl Default for LoaderOptions {
         Self {
             generate_missing_normals: true,
             decode_images: true,
+            max_texture_size: None,
         }
     }
 }
@@ -314,7 +318,7 @@ impl GltfLoader {
             let image = images
                 .get(source)
                 .ok_or(ScenixError::Load(LoadError::NotFound))?;
-            let texture_data = texture_from_gltf_image(image)?;
+            let texture_data = texture_from_gltf_image(image, self.options.max_texture_size)?;
             asset.textures.insert(id, texture_data);
             asset
                 .samplers
@@ -1017,15 +1021,40 @@ fn transform_from_gltf_node(node: &gltf::Node<'_>) -> Transform {
     )
 }
 
-fn texture_from_gltf_image(image: &gltf::image::Data) -> Result<Texture2D, ScenixError> {
+fn texture_from_gltf_image(
+    image: &gltf::image::Data,
+    max_texture_size: Option<u32>,
+) -> Result<Texture2D, ScenixError> {
     let data = rgba8_from_gltf_image(image)?;
-    Texture2D::new(
-        image.width,
-        image.height,
-        TextureFormat::Rgba8UnormSrgb,
-        data,
-    )
-    .map_err(ScenixError::from)
+    let (width, height, data) = match max_texture_size {
+        Some(limit) if limit > 0 => downscale_rgba8(image.width, image.height, data, limit)?,
+        _ => (image.width, image.height, data),
+    };
+    Texture2D::new(width, height, TextureFormat::Rgba8UnormSrgb, data).map_err(ScenixError::from)
+}
+
+/// 把 RGBA8 图像等比缩小到任一边不超过 `limit`。
+fn downscale_rgba8(
+    width: u32,
+    height: u32,
+    data: Vec<u8>,
+    limit: u32,
+) -> Result<(u32, u32, Vec<u8>), ScenixError> {
+    if width <= limit && height <= limit {
+        return Ok((width, height, data));
+    }
+    let scale = limit as f32 / width.max(height) as f32;
+    let target_width = ((width as f32 * scale).round() as u32).max(1);
+    let target_height = ((height as f32 * scale).round() as u32).max(1);
+    let source = image::RgbaImage::from_raw(width, height, data)
+        .ok_or(ScenixError::Load(LoadError::Parse))?;
+    let resized = image::imageops::resize(
+        &source,
+        target_width,
+        target_height,
+        image::imageops::FilterType::Lanczos3,
+    );
+    Ok((target_width, target_height, resized.into_raw()))
 }
 
 fn rgba8_from_gltf_image(image: &gltf::image::Data) -> Result<Vec<u8>, ScenixError> {
@@ -1110,5 +1139,37 @@ fn address_mode_from_gltf(mode: gltf::texture::WrappingMode) -> AddressMode {
         gltf::texture::WrappingMode::ClampToEdge => AddressMode::ClampToEdge,
         gltf::texture::WrappingMode::MirroredRepeat => AddressMode::MirrorRepeat,
         gltf::texture::WrappingMode::Repeat => AddressMode::Repeat,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn solid_rgba(width: u32, height: u32) -> gltf::image::Data {
+        gltf::image::Data {
+            pixels: vec![255; (width * height * 4) as usize],
+            format: gltf::image::Format::R8G8B8A8,
+            width,
+            height,
+        }
+    }
+
+    #[test]
+    fn texture_downscales_to_limit_preserving_aspect() {
+        let texture = texture_from_gltf_image(&solid_rgba(8, 4), Some(4)).expect("load texture");
+        assert_eq!((texture.width, texture.height), (4, 2));
+        assert_eq!(texture.format, TextureFormat::Rgba8UnormSrgb);
+        assert_eq!(texture.data.len(), 4 * 2 * 4);
+    }
+
+    #[test]
+    fn texture_within_limit_is_untouched() {
+        let capped = texture_from_gltf_image(&solid_rgba(8, 4), Some(8)).expect("load texture");
+        assert_eq!((capped.width, capped.height), (8, 4));
+        assert_eq!(capped.data.len(), 8 * 4 * 4);
+
+        let unlimited = texture_from_gltf_image(&solid_rgba(3, 2), None).expect("load texture");
+        assert_eq!((unlimited.width, unlimited.height), (3, 2));
     }
 }

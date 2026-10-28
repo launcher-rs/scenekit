@@ -6,11 +6,37 @@ extern crate image as image_crate;
 
 use scenekit_core::{CameraId, LoadError, MaterialId, ScenixError, TextureId};
 use scenekit_loader::{
-    AssetCache, AssetManager, GltfLoader, LoadedCamera, LoadedMaterial, export, hdr, image, ktx2,
-    obj, stl, support_for_extension,
+    AssetCache, AssetManager, GltfLoader, LoadedCamera, LoadedMaterial, LoaderOptions, export, hdr,
+    image, ktx2, obj, stl, support_for_extension,
 };
 use scenekit_scene::NodeKind;
 use scenekit_texture::TextureFormat;
+
+#[test]
+fn loader_downscales_textures_over_limit() {
+    let dir = temp_dir("gltf-downscale");
+    write_triangle_gltf(&dir);
+    image_crate::save_buffer_with_format(
+        dir.join("pixel.png"),
+        &vec![255; 8 * 4 * 4],
+        8,
+        4,
+        image_crate::ColorType::Rgba8,
+        image_crate::ImageFormat::Png,
+    )
+    .unwrap();
+
+    let asset = GltfLoader::with_options(LoaderOptions {
+        max_texture_size: Some(4),
+        ..Default::default()
+    })
+    .load_file(dir.join("triangle.gltf"))
+    .unwrap();
+
+    let texture = &asset.textures[&TextureId::new(1)];
+    assert_eq!((texture.width, texture.height), (4, 2));
+    assert_eq!(texture.data.len(), 4 * 2 * 4);
+}
 
 #[test]
 fn generated_gltf_loads_scene_mesh_material_texture_sampler_and_camera() {
