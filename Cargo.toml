@@ -31,7 +31,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/launcher-rs/scenekit"
@@ -40,32 +40,32 @@ rust-version = "1.98"
 readme = "README.md"
 
 [workspace.dependencies]
-scenekit-math = { path = "crates/scenekit-math", version = "0.2.1", default-features = false }
-scenekit-core = { path = "crates/scenekit-core", version = "0.2.1", default-features = false }
-scenekit-input = { path = "crates/scenekit-input", version = "0.2.1", default-features = false }
-scenekit-scene = { path = "crates/scenekit-scene", version = "0.2.1", default-features = false }
-scenekit-camera = { path = "crates/scenekit-camera", version = "0.2.1", default-features = false }
-scenekit-mesh = { path = "crates/scenekit-mesh", version = "0.2.1", default-features = false }
-scenekit-material = { path = "crates/scenekit-material", version = "0.2.1", default-features = false }
-scenekit-light = { path = "crates/scenekit-light", version = "0.2.1", default-features = false }
-scenekit-nodes = { path = "crates/scenekit-nodes", version = "0.2.1", default-features = false }
-scenekit-particles = { path = "crates/scenekit-particles", version = "0.2.1", default-features = false }
-scenekit-terrain = { path = "crates/scenekit-terrain", version = "0.2.1", default-features = false }
-scenekit-sky = { path = "crates/scenekit-sky", version = "0.2.1", default-features = false }
-scenekit-water = { path = "crates/scenekit-water", version = "0.2.1", default-features = false }
-scenekit-texture = { path = "crates/scenekit-texture", version = "0.2.1", default-features = false }
-scenekit-loader = { path = "crates/scenekit-loader", version = "0.2.1", default-features = false }
-scenekit-post = { path = "crates/scenekit-post", version = "0.2.1", default-features = false }
-scenekit-renderer = { path = "crates/scenekit-renderer", version = "0.2.1", default-features = false }
-scenekit-raycaster = { path = "crates/scenekit-raycaster", version = "0.2.1", default-features = false }
-scenekit-helpers = { path = "crates/scenekit-helpers", version = "0.2.1", default-features = false }
-scenekit-animato = { path = "crates/scenekit-animato", version = "0.2.1", default-features = false }
-scenekit-xr = { path = "crates/scenekit-xr", version = "0.2.1", default-features = false }
-scenekit-audio = { path = "crates/scenekit-audio", version = "0.2.1", default-features = false }
-scenekit-physics = { path = "crates/scenekit-physics", version = "0.2.1", default-features = false }
-scenekit-ui = { path = "crates/scenekit-ui", version = "0.2.1", default-features = false }
-scenekit-editor = { path = "crates/scenekit-editor", version = "0.2.1", default-features = false }
-scenekit-wasm = { path = "crates/scenekit-wasm", version = "0.2.1", default-features = false }
+scenekit-math = { path = "crates/scenekit-math", version = "0.2.2", default-features = false }
+scenekit-core = { path = "crates/scenekit-core", version = "0.2.2", default-features = false }
+scenekit-input = { path = "crates/scenekit-input", version = "0.2.2", default-features = false }
+scenekit-scene = { path = "crates/scenekit-scene", version = "0.2.2", default-features = false }
+scenekit-camera = { path = "crates/scenekit-camera", version = "0.2.2", default-features = false }
+scenekit-mesh = { path = "crates/scenekit-mesh", version = "0.2.2", default-features = false }
+scenekit-material = { path = "crates/scenekit-material", version = "0.2.2", default-features = false }
+scenekit-light = { path = "crates/scenekit-light", version = "0.2.2", default-features = false }
+scenekit-nodes = { path = "crates/scenekit-nodes", version = "0.2.2", default-features = false }
+scenekit-particles = { path = "crates/scenekit-particles", version = "0.2.2", default-features = false }
+scenekit-terrain = { path = "crates/scenekit-terrain", version = "0.2.2", default-features = false }
+scenekit-sky = { path = "crates/scenekit-sky", version = "0.2.2", default-features = false }
+scenekit-water = { path = "crates/scenekit-water", version = "0.2.2", default-features = false }
+scenekit-texture = { path = "crates/scenekit-texture", version = "0.2.2", default-features = false }
+scenekit-loader = { path = "crates/scenekit-loader", version = "0.2.2", default-features = false }
+scenekit-post = { path = "crates/scenekit-post", version = "0.2.2", default-features = false }
+scenekit-renderer = { path = "crates/scenekit-renderer", version = "0.2.2", default-features = false }
+scenekit-raycaster = { path = "crates/scenekit-raycaster", version = "0.2.2", default-features = false }
+scenekit-helpers = { path = "crates/scenekit-helpers", version = "0.2.2", default-features = false }
+scenekit-animato = { path = "crates/scenekit-animato", version = "0.2.2", default-features = false }
+scenekit-xr = { path = "crates/scenekit-xr", version = "0.2.2", default-features = false }
+scenekit-audio = { path = "crates/scenekit-audio", version = "0.2.2", default-features = false }
+scenekit-physics = { path = "crates/scenekit-physics", version = "0.2.2", default-features = false }
+scenekit-ui = { path = "crates/scenekit-ui", version = "0.2.2", default-features = false }
+scenekit-editor = { path = "crates/scenekit-editor", version = "0.2.2", default-features = false }
+scenekit-wasm = { path = "crates/scenekit-wasm", version = "0.2.2", default-features = false }
 
 # Animato remains the value/interpolation engine. v1.10 targets Animato 1.7.3
 # (whose facade is no_std-capable, upstream AarambhDevHub/animato#56; scenekit
