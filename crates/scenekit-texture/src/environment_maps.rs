@@ -325,7 +325,7 @@ mod tests {
         let empty = EquirectSampler {
             width: 0,
             height: 0,
-            pixels: Vec::new(),
+            pixels: alloc::vec::Vec::new(),
             intensity: 1.0,
         };
         assert_eq!(empty.sample(0.5, 0.5), [0.0; 4]);
