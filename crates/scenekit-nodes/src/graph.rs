@@ -607,8 +607,8 @@ impl ShaderGraph {
         }
 
         let mut kinds = Vec::with_capacity(kind.port_count());
-        for slot in 0..kind.port_count() {
-            let found = match &node.inputs[slot] {
+        for (slot, input) in node.inputs.iter().enumerate().take(kind.port_count()) {
+            let found = match input {
                 NodeInput::Value(value) => Some(value.kind()),
                 NodeInput::Node(child) => resolved.get(child).copied().flatten(),
             };

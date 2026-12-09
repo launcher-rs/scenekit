@@ -791,12 +791,12 @@ impl PostStack {
         }
 
         let mut resized = 0;
-        for index in 0..2 {
-            let replace = self.scratch[index].as_ref().is_none_or(|target| {
+        for (index, slot) in self.scratch.iter_mut().enumerate() {
+            let replace = slot.as_ref().is_none_or(|target| {
                 target.width() != width || target.height() != height || target.format() != format
             });
             if replace {
-                self.scratch[index] = Some(PostTarget::new(
+                *slot = Some(PostTarget::new(
                     device,
                     if index == 0 {
                         "scenekit.post.scratch.0"
