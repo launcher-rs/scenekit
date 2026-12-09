@@ -2692,6 +2692,7 @@ fn wgpu_device_texture_neutral_view(device: &wgpu::Device) -> wgpu::TextureView 
         format: wgpu::TextureFormat::Rgba8Unorm,
         usage: wgpu::TextureUsages::TEXTURE_BINDING,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
@@ -2803,6 +2804,7 @@ fn upload_texture2d(
             | wgpu::TextureUsages::COPY_DST
             | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     for level in 0..texture.mip_levels.max(1) {
         let range = texture.mip_level_range(level).map_err(ScenixError::from)?;
@@ -2865,6 +2867,7 @@ fn upload_texture_cube(
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     for (face_index, face) in texture.faces.iter().enumerate() {
         for level in 0..texture.mip_levels.max(1) {
@@ -2925,6 +2928,7 @@ fn upload_texture3d(
         format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     for level in 0..texture.mip_levels.max(1) {
         let range = texture.mip_level_range(level).map_err(ScenixError::from)?;
@@ -3153,6 +3157,7 @@ fn default_material_bind_group(
         format: wgpu::TextureFormat::Rgba8UnormSrgb,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
+        texture_binding_view_dimension: None,
     });
     let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor::default());
